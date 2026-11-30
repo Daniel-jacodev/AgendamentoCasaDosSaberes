@@ -18,6 +18,10 @@ class LoginRequest(BaseModel):
     senha: SecretStr = Field(min_length=1, max_length=128)
 
 
+class RefreshRequest(BaseModel):
+    refresh_token: SecretStr = Field(min_length=1)
+
+
 class LoginResponse(BaseModel):
     access_token: str
     refresh_token: str

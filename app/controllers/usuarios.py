@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.schemas.usuarios import LoginRequest, LoginResponse, UsuarioCreate, UsuarioResponse
+from app.schemas.usuarios import LoginRequest, LoginResponse, RefreshRequest, UsuarioCreate, UsuarioResponse
 from app.services.auth import get_current_user_claims
-from app.services.keycloak import criar_usuario, login_keycloak, obter_usuario_keycloak
+from app.services.keycloak import criar_usuario, login_keycloak, obter_usuario_keycloak, renovar_keycloak
 
 router = APIRouter(prefix='/usuarios', tags=['Usuarios'])
 
@@ -19,6 +19,13 @@ def login(dados: LoginRequest, response: Response):
     response.headers['Cache-Control'] = 'no-store'
     response.headers['Pragma'] = 'no-cache'
     return login_keycloak(dados)
+
+
+@router.post('/refresh', response_model=LoginResponse)
+def renovar(dados: RefreshRequest, response: Response):
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Pragma'] = 'no-cache'
+    return renovar_keycloak(dados.refresh_token.get_secret_value())
 
 
 @router.get('/me', response_model=UsuarioResponse)

@@ -1,6 +1,8 @@
+import json
+
 from fastapi import HTTPException, status
 from keycloak import KeycloakAdmin, KeycloakOpenID
-from keycloak.exceptions import KeycloakConnectionError, KeycloakError
+from keycloak.exceptions import KeycloakConnectionError, KeycloakError, KeycloakPostError
 
 from app.config.config import settings
 from app.schemas.usuarios import LoginRequest, UsuarioCreate
@@ -81,4 +83,22 @@ def login_keycloak(login: LoginRequest) -> dict:
                 ) from exc
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, 'Nao foi possivel autenticar no provedor de identidade.'
+        ) from exc
+
+
+def renovar_keycloak(refresh_token: str) -> dict:
+    try:
+        return criar_openid_keycloak().refresh_token(refresh_token)
+    except KeycloakError as exc:
+        if isinstance(exc, KeycloakPostError) and exc.response_code == status.HTTP_400_BAD_REQUEST:
+            try:
+                corpo = json.loads(exc.response_body or '{}')
+            except (ValueError, TypeError):
+                corpo = {}
+            if isinstance(corpo, dict) and corpo.get('error') == 'invalid_grant':
+                raise HTTPException(
+                    status.HTTP_401_UNAUTHORIZED, 'Sessao expirada. Entre novamente.'
+                ) from exc
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, 'Nao foi possivel renovar a sessao no provedor de identidade.'
         ) from exc
