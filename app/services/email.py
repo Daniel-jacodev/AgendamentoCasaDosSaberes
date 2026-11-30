@@ -9,7 +9,7 @@ from app.models.evento import Evento
 logger = logging.getLogger(__name__)
 
 
-async def _enviar_email(
+def _enviar_email(
     destinatario: str,
     assunto: str,
     mensagem: str,
