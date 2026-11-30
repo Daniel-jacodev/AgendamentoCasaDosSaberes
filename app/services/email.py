@@ -68,7 +68,7 @@ def enviar_evento_aprovado(evento: Evento) -> bool:
         f"Início: {evento.data_inicio}\n"
         f"Fim: {evento.data_fim}\n\n"
         "Atenciosamente,\n"
-        "Casa de Saberes Cego Aderaldo"
+        "Casa de Saberes Cego Aderaldo, em caso de dúvidas entre com contato (85)99999-9999"
     )
 
     return _enviar_email(
@@ -87,7 +87,7 @@ def enviar_evento_negado(evento: Evento) -> bool:
         "Sua solicitação de evento não foi aprovada.\n\n"
         f"Evento: {evento.titulo}\n\n"
         "Atenciosamente,\n"
-        "Casa de Saberes Cego Aderaldo"
+        "Casa de Saberes Cego Aderaldo, em caso de dúvidas entre com contato (85)99999-9999"
     )
 
     return _enviar_email(
@@ -108,7 +108,7 @@ def enviar_evento_cancelado(evento: Evento) -> bool:
         f"Início: {evento.data_inicio}\n"
         f"Fim: {evento.data_fim}\n\n"
         "Atenciosamente,\n"
-        "Casa de Saberes Cego Aderaldo"
+        "Casa de Saberes Cego Aderaldo, em caso de dúvidas entre com contato (85)99999-9999"
     )
 
     return _enviar_email(
@@ -130,7 +130,7 @@ def enviar_evento_alterado(evento: Evento) -> bool:
         f"Fim: {evento.data_fim}\n"
         f"Espaço: {evento.espaco_id}\n\n"
         "Atenciosamente,\n"
-        "Casa de Saberes Cego Aderaldo"
+        "Casa de Saberes Cego Aderaldo, em caso de dúvidas entre com contato (85)99999-9999"
     )
 
     return _enviar_email(
