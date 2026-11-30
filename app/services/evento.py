@@ -21,6 +21,7 @@ from app.schemas.evento import (
 )
 from app.services.disponibilidade import bloquear_agenda, validar_horario_evento
 from app.services.recorrencia_evento import eventos_no_periodo, intervalos_evento, intervalos_programados
+from app.services.email import enviar_atualizacao_status,enviar_evento_alterado
 
 PASTA_PDFS = Path(__file__).resolve().parents[2] / 'storage' / 'private'
 LIMITE_PDF = 3 * 1024 * 1024
@@ -187,7 +188,6 @@ def consultar_pdf(db: Session, evento_id: int) -> tuple[str, Path | bytes] | Non
         return nome, arquivo.dados
     return None
 
-
 def update(
     db: Session,
     evento_id: int,
@@ -198,26 +198,71 @@ def update(
         Evento,
     )
 
-    evento = db.scalar(select(Evento).where(Evento.id == evento_id))
+    evento = db.scalar(
+        select(Evento).where(
+            Evento.id == evento_id
+        )
+    )
 
     if evento is None:
         return None
 
+    status_anterior = evento.status
+
     _atualizar_recorrencia(dados, evento)
+
     if dados.status in STATUS_EVENTO_ATIVO:
-        _validar_disponibilidade(db, dados, dados.status, evento.id)
+        _validar_disponibilidade(
+            db,
+            dados,
+            dados.status,
+            evento.id,
+        )
 
-    if (dados.data_inicio, dados.data_fim, dados.espaco_id) != (evento.data_inicio, evento.data_fim, evento.espaco_id):
-        validar_horario_evento(dados.data_inicio, dados.data_fim, dados.espaco_id)
+    if (
+        dados.data_inicio,
+        dados.data_fim,
+        dados.espaco_id,
+    ) != (
+        evento.data_inicio,
+        evento.data_fim,
+        evento.espaco_id,
+    ):
+        validar_horario_evento(
+            dados.data_inicio,
+            dados.data_fim,
+            dados.espaco_id,
+        )
 
-    valores = dados.model_dump(exclude={'segmento', 'segmentos', 'pauta', 'pautas'})
-    valores.update(_classificacoes(dados, evento))
+    valores = dados.model_dump(
+        exclude={
+            'segmento',
+            'segmentos',
+            'pauta',
+            'pautas',
+        }
+    )
+
+    valores.update(
+        _classificacoes(
+            dados,
+            evento,
+        )
+    )
+
     if 'arquivo_pdf_id' not in dados.model_fields_set:
         del valores['arquivo_pdf_id']
-    elif dados.arquivo_pdf_id != evento.arquivo_pdf_id:
-        _validar_arquivo_existente(db, dados.arquivo_pdf_id)
 
-    if 'aceitou_termos' not in dados.model_fields_set and 'aceitou_termos' in valores:
+    elif dados.arquivo_pdf_id != evento.arquivo_pdf_id:
+        _validar_arquivo_existente(
+            db,
+            dados.arquivo_pdf_id,
+        )
+
+    if (
+        'aceitou_termos' not in dados.model_fields_set
+        and 'aceitou_termos' in valores
+    ):
         del valores['aceitou_termos']
 
     for key, value in valores.items():
@@ -230,8 +275,13 @@ def update(
     db.commit()
     db.refresh(evento)
 
-    return evento
+    if evento.email:
+        if evento.status != status_anterior:
+            enviar_atualizacao_status(evento)
+        else:
+            enviar_evento_alterado(evento)
 
+    return evento
 
 def _atualizar_recorrencia(dados: EventoUpdate, evento: Evento) -> None:
     if 'periodicidade' not in dados.model_fields_set:
@@ -253,17 +303,18 @@ def _validar_arquivo_existente(db: Session, arquivo_pdf_id: int | None) -> None:
     if arquivo_pdf_id is not None and db.get(ArquivoPDF, arquivo_pdf_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'Arquivo PDF não encontrado.')
 
-
-def update_status(
-    db: Session,
-    evento_id: int,
+def update_status(db: Session,evento_id: int,
     novo_status: Literal[
         'aceito',
         'negado',
         'cancelado',
     ],
 ) -> Evento | None:
-    bloquear_agenda(db, Evento)
+    bloquear_agenda(
+        db,
+        Evento,
+    )
+
     evento = db.get(
         Evento,
         evento_id,
@@ -273,14 +324,22 @@ def update_status(
         return None
 
     if novo_status in STATUS_EVENTO_ATIVO:
-        _validar_disponibilidade(db, evento, novo_status, evento.id)
+        _validar_disponibilidade(
+            db,
+            evento,
+            novo_status,
+            evento.id,
+        )
+
     evento.status = novo_status
 
     db.commit()
     db.refresh(evento)
 
-    return evento
+    if evento.email:
+        enviar_atualizacao_status(evento)
 
+    return evento
 
 def delete(
     db: Session,
