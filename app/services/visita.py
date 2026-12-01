@@ -1,12 +1,13 @@
 from datetime import datetime
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.visita import STATUS_VISITA_ATIVA, StatusVisitaEnum, Visita
-from app.schemas.visita import VisitaCreate
+from app.schemas.visita import VisitaCreate, VisitaHorarioUpdate
 from app.services.disponibilidade import bloquear_agenda, sobreposicao, validar_horario_visita
+from app.services.email import agendar_visita
 
 
 def get(
@@ -35,6 +36,7 @@ def create(
     db: Session,
     dados: VisitaCreate,
     status_visita: StatusVisitaEnum,
+    tarefas: BackgroundTasks,
 ) -> Visita:
     bloquear_agenda(db, Visita)
     validar_horario_visita(dados.data_inicio, dados.data_fim)
@@ -48,11 +50,35 @@ def create(
     db.add(visita)
     db.commit()
     db.refresh(visita)
-
+    if status_visita == StatusVisitaEnum.APROVADA:
+        agendar_visita(tarefas, visita)
     return visita
 
 
-def atualizar_status(db: Session, visita_id: int, novo_status: StatusVisitaEnum) -> Visita | None:
+def atualizar_horario(
+    db: Session, visita_id: int, dados: VisitaHorarioUpdate, tarefas: BackgroundTasks,
+) -> Visita | None:
+    bloquear_agenda(db, Visita)
+    visita = db.get(Visita, visita_id)
+    if visita is None:
+        return None
+    if visita.status not in STATUS_VISITA_ATIVA:
+        raise HTTPException(status.HTTP_409_CONFLICT, 'Apenas visitas pendentes ou aprovadas podem ser alteradas.')
+    if (visita.data_inicio, visita.data_fim) == (dados.data_inicio, dados.data_fim):
+        return visita
+    validar_horario_visita(dados.data_inicio, dados.data_fim)
+    _validar_conflito(db, dados.data_inicio, dados.data_fim, visita.id)
+    visita.data_inicio = dados.data_inicio
+    visita.data_fim = dados.data_fim
+    db.commit()
+    db.refresh(visita)
+    agendar_visita(tarefas, visita, 'alteracao')
+    return visita
+
+
+def atualizar_status(
+    db: Session, visita_id: int, novo_status: StatusVisitaEnum, tarefas: BackgroundTasks,
+) -> Visita | None:
     bloquear_agenda(db, Visita)
     visita = db.get(Visita, visita_id)
     if visita is None or visita.status == novo_status.value:
@@ -72,4 +98,5 @@ def atualizar_status(db: Session, visita_id: int, novo_status: StatusVisitaEnum)
     visita.status = novo_status.value
     db.commit()
     db.refresh(visita)
+    agendar_visita(tarefas, visita)
     return visita

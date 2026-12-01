@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.config.database import get_db
@@ -10,6 +10,7 @@ from app.schemas.conteudo_visita import FormularioVisitaSchema
 from app.schemas.disponibilidade import DisponibilidadeVisitaResponse
 from app.schemas.visita import (
     VisitaCreate,
+    VisitaHorarioUpdate,
     VisitaResponse,
     VisitasPublicasResponse,
     VisitasResponse,
@@ -77,6 +78,7 @@ def get_visitas_ordenadas(db: T_Session):
 )
 def create_visita(
     visita: VisitaCreate,
+    tarefas: BackgroundTasks,
     db: T_Session,
     claims: Annotated[dict | None, Depends(get_optional_user_claims)],
 ):
@@ -87,12 +89,21 @@ def create_visita(
         db,
         visita,
         status_visita,
+        tarefas,
     )
 
 
+@router.patch('/{visita_id}/horario', response_model=VisitaResponse, dependencies=[Depends(exigir_administrador)])
+def atualizar_horario_visita(visita_id: int, dados: VisitaHorarioUpdate, tarefas: BackgroundTasks, db: T_Session):
+    visita = visita_service.atualizar_horario(db, visita_id, dados, tarefas)
+    if visita is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Visita não encontrada.')
+    return visita
+
+
 @router.patch('/{visita_id}/status', response_model=VisitaResponse, dependencies=[Depends(exigir_administrador)])
-def atualizar_status_visita(visita_id: int, dados: VisitaStatusUpdate, db: T_Session):
-    visita = visita_service.atualizar_status(db, visita_id, dados.status)
+def atualizar_status_visita(visita_id: int, dados: VisitaStatusUpdate, tarefas: BackgroundTasks, db: T_Session):
+    visita = visita_service.atualizar_status(db, visita_id, dados.status, tarefas)
     if visita is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'Visita não encontrada.')
     return visita
@@ -105,9 +116,10 @@ def atualizar_status_visita(visita_id: int, dados: VisitaStatusUpdate, db: T_Ses
 )
 def cancelar_visita_legada(
     visita_id: int,
+    tarefas: BackgroundTasks,
     db: T_Session,
 ):
-    if visita_service.atualizar_status(db, visita_id, StatusVisitaEnum.CANCELADA) is None:
+    if visita_service.atualizar_status(db, visita_id, StatusVisitaEnum.CANCELADA, tarefas) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Visita não encontrada.',

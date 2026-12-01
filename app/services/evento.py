@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile
@@ -20,8 +20,8 @@ from app.schemas.evento import (
     StatusEvento,
 )
 from app.services.disponibilidade import bloquear_agenda, validar_horario_evento
+from app.services.email import ACOES_STATUS, agendar_evento
 from app.services.recorrencia_evento import eventos_no_periodo, intervalos_evento, intervalos_programados
-from app.services.email import enviar_atualizacao_status,enviar_evento_alterado
 
 PASTA_PDFS = Path(__file__).resolve().parents[2] / 'storage' / 'private'
 LIMITE_PDF = 3 * 1024 * 1024
@@ -113,6 +113,8 @@ def create(
     dados: EventoCreate,
     status_evento: StatusEvento = 'pendente',
     arquivo: UploadFile | None = None,
+    *,
+    tarefas: BackgroundTasks,
 ) -> Evento:
     bloquear_agenda(
         db,
@@ -148,7 +150,8 @@ def create(
         raise
 
     db.refresh(evento)
-
+    if status_evento == 'aceito':
+        agendar_evento(tarefas, evento)
     return evento
 
 
@@ -192,6 +195,7 @@ def update(
     db: Session,
     evento_id: int,
     dados: EventoUpdate,
+    tarefas: BackgroundTasks,
 ) -> Evento | None:
     bloquear_agenda(
         db,
@@ -265,6 +269,10 @@ def update(
     ):
         del valores['aceitou_termos']
 
+    if 'email' not in dados.model_fields_set:
+        valores.pop('email', None)
+
+    alterado = any(getattr(evento, chave) != valor for chave, valor in valores.items())
     for key, value in valores.items():
         setattr(
             evento,
@@ -275,11 +283,9 @@ def update(
     db.commit()
     db.refresh(evento)
 
-    if evento.email:
-        if evento.status != status_anterior:
-            enviar_atualizacao_status(evento)
-        else:
-            enviar_evento_alterado(evento)
+    if alterado:
+        acao = ACOES_STATUS.get(evento.status) if evento.status != status_anterior else None
+        agendar_evento(tarefas, evento, acao or 'alteracao')
 
     return evento
 
@@ -309,6 +315,7 @@ def update_status(db: Session,evento_id: int,
         'negado',
         'cancelado',
     ],
+    tarefas: BackgroundTasks,
 ) -> Evento | None:
     bloquear_agenda(
         db,
@@ -323,6 +330,9 @@ def update_status(db: Session,evento_id: int,
     if evento is None:
         return None
 
+    if evento.status == novo_status:
+        return evento
+
     if novo_status in STATUS_EVENTO_ATIVO:
         _validar_disponibilidade(
             db,
@@ -336,15 +346,16 @@ def update_status(db: Session,evento_id: int,
     db.commit()
     db.refresh(evento)
 
-    if evento.email:
-        enviar_atualizacao_status(evento)
+    agendar_evento(tarefas, evento)
 
     return evento
 
 def delete(
     db: Session,
     evento_id: int,
+    tarefas: BackgroundTasks,
 ) -> bool:
+    bloquear_agenda(db, Evento)
     evento = db.get(
         Evento,
         evento_id,
@@ -355,7 +366,8 @@ def delete(
 
     db.delete(evento)
     db.commit()
-
+    if evento.status in STATUS_EVENTO_ATIVO:
+        agendar_evento(tarefas, evento, 'cancelamento')
     return True
 
 def pdf_or_link(EventoCreate: EventoCreate) -> bool:

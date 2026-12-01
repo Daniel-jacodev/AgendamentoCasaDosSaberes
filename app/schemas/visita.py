@@ -127,6 +127,16 @@ class VisitaResponse(VisitaBase):
     status: StatusVisitaEnum
 
 
+class VisitaHorarioUpdate(BaseModel):
+    data_inicio: datetime
+    data_fim: datetime
+
+    @field_validator('data_inicio', 'data_fim')
+    @classmethod
+    def normalizar_horario(cls, valor: datetime) -> datetime:
+        return horario_local(valor)
+
+
 class VisitaStatusUpdate(BaseModel):
     status: Literal[StatusVisitaEnum.APROVADA, StatusVisitaEnum.NEGADA, StatusVisitaEnum.CANCELADA]
 

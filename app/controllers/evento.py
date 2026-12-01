@@ -3,6 +3,7 @@ from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Request,
@@ -136,6 +137,7 @@ def get_eventos_ordenados(
 )
 async def create_evento(
     request: Request,
+    tarefas: BackgroundTasks,
     db: T_Session,
     claims: Annotated[
         dict | None,
@@ -151,12 +153,12 @@ async def create_evento(
             if not isinstance(dados, str) or (arquivo is not None and not isinstance(arquivo, UploadFile)):
                 raise HTTPException(422, 'Envie o JSON em "dados" e, opcionalmente, o PDF em "arquivo".')
             evento = _validar_dados_evento(dados)
-            return await run_in_threadpool(eventoService.create, db, evento, status_evento, arquivo)
+            return await run_in_threadpool(eventoService.create, db, evento, status_evento, arquivo, tarefas=tarefas)
 
     evento = _validar_dados_evento(await request.body())
     if pdf_or_link is False:
         raise HTTPException(400, 'Envie o PDF ou o Link Complementar, ambos não podem estar vazios')
-    return await run_in_threadpool(eventoService.create, db, evento, status_evento)
+    return await run_in_threadpool(eventoService.create, db, evento, status_evento, tarefas=tarefas)
 
 
 def _validar_dados_evento(dados: str | bytes) -> EventoCreate:
@@ -179,12 +181,14 @@ def _validar_dados_evento(dados: str | bytes) -> EventoCreate:
 def update_evento(
     evento_id: int,
     evento: EventoUpdate,
+    tarefas: BackgroundTasks,
     db: T_Session,
 ):
     evento_atualizado = eventoService.update(
         db,
         evento_id,
         evento,
+        tarefas,
     )
 
     if evento_atualizado is None:
@@ -205,12 +209,14 @@ def update_evento(
 def update_evento_status(
     evento_id: int,
     dados: EventoStatusUpdate,
+    tarefas: BackgroundTasks,
     db: T_Session,
 ):
     evento = eventoService.update_status(
         db,
         evento_id,
         dados.status,
+        tarefas,
     )
 
     if evento is None:
@@ -247,11 +253,13 @@ def baixar_proposta(evento_id: int, db: T_Session) -> Response:
 )
 def delete_evento(
     evento_id: int,
+    tarefas: BackgroundTasks,
     db: T_Session,
 ):
     removido = eventoService.delete(
         db,
         evento_id,
+        tarefas,
     )
 
     if not removido:
