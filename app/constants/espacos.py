@@ -5,6 +5,7 @@ ESPACO_AREA_EXTERNA_ID = 5
 ESPACO_SALA_1_ID = 6
 ESPACO_SALA_2_ID = 7
 ESPACO_CORREDOR_ID = 8
+ESPACO_LATERAL_ID = 9
 
 ESPACOS = {
     1: 'Auditório',
@@ -15,6 +16,7 @@ ESPACOS = {
     ESPACO_SALA_1_ID: 'Sala 1',
     ESPACO_SALA_2_ID: 'Sala 2',
     ESPACO_CORREDOR_ID: 'Corredor',
+    ESPACO_LATERAL_ID: 'Lateral',
 }
 ESPACO_ID_MINIMO = min(ESPACOS)
 ESPACO_ID_MAXIMO = max(ESPACOS)
@@ -40,3 +42,4 @@ class Espaco(str, Enum):
     SALA_1 = 'sala_1'
     SALA_2 = 'sala_2'
     CORREDOR = 'corredor'
+    LATERAL = 'lateral'
