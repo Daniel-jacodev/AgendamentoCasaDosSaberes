@@ -1,3 +1,5 @@
+"""Persiste a vitrine e o formulário publicados para que o mesmo conteúdo chegue a todos os navegadores."""
+
 from sqlalchemy import JSON, Boolean, CheckConstraint, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +20,7 @@ class Exposicao(Base):
     pausada: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
+# Uma única linha identifica a versão que todos os visitantes devem receber.
 class FormularioVisita(Base):
     __tablename__ = 'formulario_visita'
     __table_args__ = (CheckConstraint('id = 1', name='ck_formulario_visita_unico'),)

@@ -1,3 +1,5 @@
+"""Valida a identidade emitida pelo Keycloak e permite que cada rota declare a permissão exigida."""
+
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
@@ -12,6 +14,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def validar_token_keycloak(token: str) -> dict:
+    # O emissor público do token pode diferir do endereço usado pela API para alcançar o Keycloak.
     issuer = settings.keycloak_issuer_url or (
         f'{settings.keycloak_server_url.rstrip("/")}/realms/{settings.keycloak_realm}'
     )
@@ -47,6 +50,7 @@ def exigir_administrador(claims: Annotated[dict, Depends(get_current_user_claims
         raise HTTPException(403, 'Permissão administrativa necessária.')
 
 
+# Rotas mistas admitem sessão ausente. Um Bearer apresentado ainda precisa ser válido.
 def get_optional_user_claims(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> dict | None:

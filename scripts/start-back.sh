@@ -10,7 +10,7 @@ if [[ ! -x "$PROJECT_ROOT/.venv/bin/python" ]]; then
     exit 1
 fi
 
-# Inicia o PostgreSQL antes da API; as tabelas sao criadas no lifespan.
+# Aguarda o banco porque a API prepara as tabelas durante a inicialização.
 "$PROJECT_ROOT/scripts/start-db.sh"
-# Argumentos adicionais sao repassados ao Uvicorn (ex.: --port 8001).
+# Permite ajustar opções do servidor sem editar o script.
 exec "$PROJECT_ROOT/.venv/bin/python" -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 "$@"

@@ -1,6 +1,9 @@
+"""Mantém identificadores estáveis para a agenda, a documentação da API e as notificações."""
+
 from enum import Enum
 
 ESPACO_SALAS_LEGADO_ID = 3
+# O ID 5 identifica o turno noturno nas reservas já gravadas e no frontend.
 ESPACO_AREA_EXTERNA_ID = 5
 ESPACO_SALA_1_ID = 6
 ESPACO_SALA_2_ID = 7
@@ -12,7 +15,7 @@ ESPACOS = {
     2: 'Quintal',
     ESPACO_SALAS_LEGADO_ID: 'Salas Expositivas',
     4: 'Varanda',
-    ESPACO_AREA_EXTERNA_ID: 'Área Externa',
+    ESPACO_AREA_EXTERNA_ID: 'Evento noturno',
     ESPACO_SALA_1_ID: 'Sala 1',
     ESPACO_SALA_2_ID: 'Sala 2',
     ESPACO_CORREDOR_ID: 'Corredor',

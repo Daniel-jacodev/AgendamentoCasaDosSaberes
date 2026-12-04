@@ -1,3 +1,5 @@
+"""Renderiza indicadores em um PDF que pode ser arquivado e compartilhado pela equipe."""
+
 from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
@@ -78,6 +80,7 @@ def _percentual(proporcao: float) -> str:
     return f'{proporcao:.1%}'.replace('.0%', '%').replace('.', ',')
 
 
+# Normaliza as barras pela base informada para que mostrem proporções, inclusive em períodos vazios.
 def _barras(linhas: Iterable[tuple[str, int]], total: int, cor: Color) -> Drawing:
     linhas = list(linhas)
     altura_linha = 13

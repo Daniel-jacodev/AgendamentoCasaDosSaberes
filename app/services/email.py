@@ -1,3 +1,5 @@
+"""Comunica decisões e mudanças aos solicitantes depois que a agenda foi atualizada."""
+
 import logging
 import os
 import smtplib
@@ -47,6 +49,7 @@ STATUS = {
 }
 
 
+# Copia os dados necessários ao envio para a tarefa em segundo plano usar sem a sessão do banco.
 @dataclass(frozen=True)
 class Notificacao:
     destinatario: str
@@ -109,6 +112,7 @@ def _mensagem(aviso: Notificacao, remetente: str) -> EmailMessage:
     if resposta := os.getenv('SMTP_REPLY_TO'):
         email['Reply-To'] = resposta
     linhas = '\n'.join(f'{chave}: {valor}' for chave, valor in aviso.dados)
+    # Oferece uma versão legível para clientes de e-mail que exibem apenas texto.
     email.set_content(f'{saudacao}\n\n{texto}\n\nReferência: {aviso.referencia}\n{linhas}\n\nEquipe da {CASA}')
     cid = make_msgid()
     try:
@@ -121,6 +125,7 @@ def _mensagem(aviso: Notificacao, remetente: str) -> EmailMessage:
         'style="display:block;width:285px;max-width:100%;height:auto;margin-top:16px">'
         if imagem else ''
     )
+    # Escapa os valores preenchidos pelos solicitantes antes de inseri-los no HTML.
     linhas_html = ''.join(
         f'<tr><th scope="row" style="padding:9px 12px;text-align:left;border-bottom:1px solid #e8e2c9">'
         f'{escape(chave)}</th><td style="padding:9px 12px;border-bottom:1px solid #e8e2c9">'
@@ -152,6 +157,7 @@ def _mensagem(aviso: Notificacao, remetente: str) -> EmailMessage:
     return email
 
 
+# Uma falha de SMTP é registrada após a gravação e não desfaz a decisão da equipe.
 def enviar_email(aviso: Notificacao) -> bool:
     host = os.getenv('SMTP_HOST')
     usuario = os.getenv('SMTP_USER')

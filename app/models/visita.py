@@ -1,3 +1,5 @@
+"""Guarda o contato e o perfil do grupo para o agendamento e o planejamento da mediação."""
+
 import enum
 from datetime import datetime
 
@@ -20,6 +22,7 @@ class StatusVisitaEnum(str, enum.Enum):
     CANCELADA = 'cancelada'
 
 
+# Visitas encerradas saem da ocupação sem apagar o histórico de atendimento.
 STATUS_VISITA_ATIVA = (StatusVisitaEnum.PENDENTE.value, StatusVisitaEnum.APROVADA.value)
 
 

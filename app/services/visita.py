@@ -1,3 +1,5 @@
+"""Aplica o fluxo de análise e protege a agenda de mediação contra marcações sobrepostas."""
+
 from datetime import datetime
 
 from fastapi import BackgroundTasks, HTTPException, status
@@ -24,6 +26,7 @@ def get(
     return list(db.scalars(query))
 
 
+# Ignora o próprio registro ao remarcar e verifica somente os pedidos que ocupam horário.
 def _validar_conflito(db: Session, inicio: datetime, fim: datetime, visita_id: int | None = None) -> None:
     conflito = select(Visita.id).where(
         Visita.id != visita_id, Visita.status.in_(STATUS_VISITA_ATIVA), *sobreposicao(Visita, inicio, fim)
@@ -64,6 +67,7 @@ def atualizar_horario(
         return None
     if visita.status not in STATUS_VISITA_ATIVA:
         raise HTTPException(status.HTTP_409_CONFLICT, 'Apenas visitas pendentes ou aprovadas podem ser alteradas.')
+    # Uma repetição da mesma alteração não precisa gravar nem notificar o solicitante.
     if (visita.data_inicio, visita.data_fim) == (dados.data_inicio, dados.data_fim):
         return visita
     validar_horario_visita(dados.data_inicio, dados.data_fim)
@@ -83,6 +87,7 @@ def atualizar_status(
     visita = db.get(Visita, visita_id)
     if visita is None or visita.status == novo_status.value:
         return visita
+    # Restringe as decisões para manter os pedidos encerrados como histórico.
     permitidos = {
         StatusVisitaEnum.PENDENTE.value: {
             StatusVisitaEnum.APROVADA,

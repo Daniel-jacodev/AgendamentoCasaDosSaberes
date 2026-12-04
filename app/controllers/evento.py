@@ -1,3 +1,5 @@
+"""Recebe propostas, publica a programação e expõe operações de manutenção da agenda de eventos."""
+
 from typing import Annotated
 from urllib.parse import quote
 
@@ -55,6 +57,7 @@ def get_evento(
         Depends(get_optional_user_claims),
     ],
 ):
+    # A sessão permite abrir os pedidos para gestão. A vitrine recebe somente campos públicos.
     if claims is not None:
         eventos = eventoService.get(db)
 
@@ -144,9 +147,11 @@ async def create_evento(
         Depends(get_optional_user_claims),
     ],
 ):
+    # A origem da requisição decide o status inicial para um pedido público entrar em análise.
     status_evento = 'aceito' if claims is not None else 'pendente'
     content_type = request.headers.get('content-type', '').split(';', 1)[0].strip().lower()
     if content_type == 'multipart/form-data':
+        # Mantém o upload aberto até a gravação síncrona terminar no pool de threads.
         async with request.form(max_files=1, max_fields=1) as formulario:
             dados = formulario.get('dados')
             arquivo = formulario.get('arquivo')
@@ -161,6 +166,7 @@ async def create_evento(
     return await run_in_threadpool(eventoService.create, db, evento, status_evento, tarefas=tarefas)
 
 
+# Uniformiza o erro dos dois formatos de envio e evita devolver o valor de entrada na validação manual.
 def _validar_dados_evento(dados: str | bytes) -> EventoCreate:
     try:
         return EventoCreate.model_validate_json(dados)
@@ -239,6 +245,7 @@ def baixar_proposta(evento_id: int, db: T_Session) -> Response:
     if arquivo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, 'PDF da proposta não encontrado.')
     nome, conteudo = arquivo
+    # Controla o download de uma proposta privada e impede que o navegador a interprete como outro tipo.
     cabecalhos = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}
     if isinstance(conteudo, bytes):
         cabecalhos['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(nome, safe='')}"

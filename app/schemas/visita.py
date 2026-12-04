@@ -1,3 +1,5 @@
+"""Valida as informações necessárias à mediação e limita os dados incluídos na agenda pública."""
+
 from datetime import datetime
 from typing import Literal, Self
 
@@ -108,6 +110,7 @@ class VisitaCreate(VisitaBase):
 
         return self
 
+    # Mantém os detalhes de acessibilidade coerentes com a composição informada do grupo.
     @model_validator(mode='after')
     def validar_pcd(self) -> Self:
         if not self.possui_pcd:
@@ -145,6 +148,7 @@ class VisitasResponse(BaseModel):
     visitas: list[VisitaResponse]
 
 
+# O visitante só precisa saber quando o horário está ocupado por uma visita aprovada.
 class VisitaPublicaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

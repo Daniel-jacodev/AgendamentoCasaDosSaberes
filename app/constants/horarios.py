@@ -1,3 +1,5 @@
+"""Centraliza os expedientes e durações para que consulta e gravação apliquem os mesmos limites."""
+
 from datetime import time
 
 INICIO_EXPEDIENTE = time(8, 0)

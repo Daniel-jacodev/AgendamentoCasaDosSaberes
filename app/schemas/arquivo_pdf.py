@@ -1,3 +1,5 @@
+"""Define a representação dos metadados sem incluir os bytes nem o caminho interno do PDF."""
+
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field

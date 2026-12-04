@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Funcoes compartilhadas pelos scripts de inicializacao.
+# Compartilha a resolução dos caminhos e o acesso ao Compose entre os scripts.
 set -euo pipefail
 
+# Resolve a raiz a partir do arquivo para permitir a chamada de qualquer diretório.
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$PROJECT_ROOT"
 

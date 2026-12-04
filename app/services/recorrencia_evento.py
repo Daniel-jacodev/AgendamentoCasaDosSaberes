@@ -1,3 +1,5 @@
+"""Gera ocorrências a partir de uma proposta única para manter agenda, conflitos e relatórios coerentes."""
+
 from calendar import monthrange
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
@@ -19,6 +21,7 @@ def _datas_mensais(primeira: date, desde: date, ate: date) -> Iterator[date]:
     for indice in range(max(mes_inicial, primeiro_mes), ultimo_mes + 1):
         ano, mes_zero = divmod(indice, MESES_POR_ANO)
         mes = mes_zero + 1
+        # Mantém o dia original como referência e usa o último dia em meses mais curtos.
         dia = min(primeira.day, monthrange(ano, mes)[1])
         yield date(ano, mes, dia)
 
@@ -43,6 +46,7 @@ def intervalos_evento(
     duracao = fim - inicio
     if periodicidade == PeriodicidadeEnum.SEMANAL:
         primeiro_dia = (desde - primeira).days
+        # Começa na primeira repetição do recorte para evitar percorrer semanas anteriores.
         deslocamento = primeiro_dia + (-primeiro_dia % DIAS_POR_SEMANA)
         datas = (
             primeira + timedelta(days=dias) for dias in range(deslocamento, (ate - primeira).days + 1, DIAS_POR_SEMANA)
@@ -61,6 +65,7 @@ def intervalos_programados(evento: Evento, *, desde: date = date.min, ate: date 
     return intervalos_evento((evento.data_inicio, evento.data_fim), evento.periodicidade, limite, desde=desde, ate=ate)
 
 
+# Inclui séries antigas que ainda têm ocorrências dentro do período consultado.
 def eventos_no_periodo(inicio: datetime, fim: datetime):
     return (
         Evento.data_inicio <= fim,

@@ -1,3 +1,5 @@
+"""Expõe cadastro, sessão e perfil ao frontend sem entregar a ele o segredo do cliente Keycloak."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
@@ -14,6 +16,7 @@ def cadastrar_usuario(usuario: UsuarioCreate):
     return criar_usuario(usuario)
 
 
+# Login e renovação orientam os clientes a não armazenar em cache respostas com tokens.
 @router.post('/login', response_model=LoginResponse)
 def login(dados: LoginRequest, response: Response):
     response.headers['Cache-Control'] = 'no-store'
@@ -30,4 +33,5 @@ def renovar(dados: RefreshRequest, response: Response):
 
 @router.get('/me', response_model=UsuarioResponse)
 def perfil(claims: Annotated[dict, Depends(get_current_user_claims)]):
+    # Consulta o cadastro pelo identificador emitido pelo Keycloak para retornar o perfil atual.
     return obter_usuario_keycloak(claims['sub'])

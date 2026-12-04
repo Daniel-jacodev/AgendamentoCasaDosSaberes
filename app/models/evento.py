@@ -1,3 +1,5 @@
+"""Guarda a solicitação e sua decisão na mesma linha para manter o vínculo entre a análise e a reserva."""
+
 import enum
 from datetime import date, datetime
 
@@ -17,9 +19,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.config.database import Base
 
+# Pedidos em análise também seguram o horário enquanto a equipe decide.
 STATUS_EVENTO_ATIVO = ('pendente', 'aceito')
 
 
+# Os valores de segmento e pauta mantêm as classificações consistentes entre formulário e relatórios.
 class SegmentoEnum(str, enum.Enum):
     TEATRO = 'Teatro'
     MUSICA = 'Música'

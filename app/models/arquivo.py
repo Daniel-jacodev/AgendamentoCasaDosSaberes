@@ -1,3 +1,5 @@
+"""Guarda a referência privada e os metadados do PDF para a equipe consultar a proposta depois."""
+
 from datetime import datetime
 
 from sqlalchemy import DateTime, Integer, LargeBinary, String
@@ -15,5 +17,6 @@ class ArquivoPDF(Base):
     content_type: Mapped[str] = mapped_column(String(50), default='application/pdf')
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
+    # Os bytes são mantidos para leitura de anexos cadastrados no formato anterior.
     dados: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     caminho_local: Mapped[str] = mapped_column(String(500), nullable=False)

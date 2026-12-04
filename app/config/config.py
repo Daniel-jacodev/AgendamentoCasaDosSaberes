@@ -1,8 +1,11 @@
+"""Centraliza as opções de cada ambiente, mantendo endereços e credenciais fora das regras de negócio."""
+
 from os import getenv
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+# Resolve o .env pela raiz do projeto para que o diretório de execução seja indiferente.
 load_dotenv(Path(__file__).resolve().parents[2] / '.env')
 
 

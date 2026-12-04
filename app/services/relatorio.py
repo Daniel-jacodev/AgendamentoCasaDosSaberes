@@ -1,3 +1,5 @@
+"""Consolida os indicadores antes da renderização para separar os critérios de contagem do layout."""
+
 from bisect import insort
 from collections import Counter
 from dataclasses import dataclass, field
@@ -91,6 +93,7 @@ def resumir_eventos(db: Session, inicio: datetime, fim: datetime, status: str = 
         for comeco, _ in intervalos:
             if not inicio <= comeco <= fim:
                 continue
+            # Conta ocorrências pela data de início. Os indicadores de público consideram as confirmadas.
             resumo.contabilizar(comeco, evento.status)
             if evento.status != 'aceito':
                 continue
@@ -113,6 +116,7 @@ def resumir_visitas(db: Session, inicio: datetime, fim: datetime, status: str = 
     dados = select(
         Visita.data_inicio, Visita.status, Visita.natureza_instituicao, Visita.quantidade_pessoas, Visita.possui_pcd
     ).where(Visita.data_inicio.between(inicio, fim))
+    # Mapeia os status de visitas para o mesmo filtro aplicado aos eventos.
     estados = {
         'aceito': StatusVisitaEnum.APROVADA.value,
         'pendente': StatusVisitaEnum.PENDENTE.value,

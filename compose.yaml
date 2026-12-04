@@ -1,4 +1,5 @@
 services:
+  # Guarda os agendamentos e o conteúdo da Casa num volume próprio.
   db:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -16,6 +17,7 @@ services:
       timeout: 5s
       retries: 20
 
+  # Mantém as identidades separadas dos dados da agenda.
   keycloak-db:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -31,6 +33,7 @@ services:
       timeout: 5s
       retries: 20
 
+  # Importa o realm de desenvolvimento depois que seu banco estiver pronto.
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.1
     restart: unless-stopped

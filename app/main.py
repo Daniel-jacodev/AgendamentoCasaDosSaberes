@@ -1,3 +1,5 @@
+"""Reúne a inicialização e as rotas para que a API e seu contrato OpenAPI usem a mesma aplicação."""
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -16,11 +18,13 @@ from app.controllers.visita import router as visitas_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Prepara o esquema antes de aceitar requisições que dependem das tabelas.
     init_db()
     yield
 
 
 app = FastAPI(title='Agendamento Casa de Saberes', lifespan=lifespan)
+# Permite que o navegador faça chamadas diretas e leia o nome sugerido nos downloads.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

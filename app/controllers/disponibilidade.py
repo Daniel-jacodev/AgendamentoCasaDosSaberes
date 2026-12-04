@@ -1,3 +1,5 @@
+"""Expõe janelas de eventos para o calendário oferecer opções válidas sem expor dados de contato."""
+
 from datetime import date
 from typing import Annotated
 

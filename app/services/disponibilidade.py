@@ -1,3 +1,5 @@
+"""Aplica as regras de funcionamento e ocupação compartilhadas por consultas e gravações."""
+
 from datetime import date, datetime, time, timedelta
 
 from fastapi import HTTPException
@@ -57,6 +59,7 @@ def validar_horario_visita(inicio: datetime, fim: datetime) -> None:
     _validar_horario(inicio, fim, TURNOS_DIURNOS, DURACAO_VISITA, DURACAO_VISITA)
 
 
+# Desigualdades estritas permitem começar uma reserva no instante em que a outra termina.
 def sobreposicao(agenda: Agenda, inicio: datetime, fim: datetime):
     return (agenda.data_inicio < fim, agenda.data_fim > inicio)
 
@@ -80,6 +83,7 @@ def _bloqueios_do_dia(db: Session, data: date, espaco_id: int | None) -> list[Pe
     else:
         reservas = _reservas_espaco(db, data, espaco_id, inicio, fim)
 
+    # Recorta as reservas ao dia consultado e une intervalos para simplificar a seleção no calendário.
     bloqueios: list[Periodo] = []
     for inicio_reserva, fim_reserva in reservas:
         inicio_bloqueio = max(inicio_reserva, inicio)
@@ -130,6 +134,7 @@ def _janelas_livres(
 
 def _reservaveis(data: date, turnos, bloqueios: list[Periodo], minimo: timedelta) -> list[Periodo]:
     agora = horario_service.agora_local()
+    # Mantém inícios selecionáveis no futuro, de acordo com a precisão de minutos do calendário.
     primeiro_minuto = agora.replace(second=0, microsecond=0) + timedelta(minutes=1)
     periodos = []
     for janela in _janelas_livres(data, turnos, bloqueios):

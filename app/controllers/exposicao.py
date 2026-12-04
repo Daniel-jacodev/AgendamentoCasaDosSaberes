@@ -1,3 +1,5 @@
+"""Separa a vitrine pública do editor, que também precisa consultar exposições pausadas."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,6 +21,7 @@ router = APIRouter(prefix='/exposicoes', tags=['Exposições'])
 T_Session = Annotated[Session, Depends(get_db)]
 
 
+# Usa o mesmo catálogo tanto para exibir as salas como para aceitar alterações.
 def validar_sala_expositiva(sala_id: int) -> int:
     if sala_id not in SALAS_EXPOSITIVAS:
         raise HTTPException(404, 'Sala expositiva não encontrada.')

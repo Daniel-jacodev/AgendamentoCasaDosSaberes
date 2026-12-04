@@ -1,3 +1,5 @@
+"""Delega credenciais ao provedor de identidade e traduz suas falhas para o cliente HTTP."""
+
 import json
 
 from fastapi import HTTPException, status
@@ -19,6 +21,7 @@ def criar_openid_keycloak() -> KeycloakOpenID:
     )
 
 
+# A conta de serviço administra perfis sem usar a senha de um operador.
 def _criar_admin_keycloak() -> KeycloakAdmin:
     if not settings.keycloak_client_secret:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'KEYCLOAK_CLIENT_SECRET nao configurado.')
@@ -76,7 +79,7 @@ def login_keycloak(login: LoginRequest) -> dict:
             status.HTTP_400_BAD_REQUEST,
             status.HTTP_401_UNAUTHORIZED,
         }:
-            # invalid_client indica erro de configuracao, nao credenciais do usuario.
+            # Uma falha em invalid_client aponta para a configuração do cliente Keycloak.
             if 'invalid_client' not in str(getattr(exc, 'response_body', '')):
                 raise HTTPException(
                     status.HTTP_401_UNAUTHORIZED, 'Email ou senha invalidos.', headers={'WWW-Authenticate': 'Bearer'}
@@ -86,6 +89,7 @@ def login_keycloak(login: LoginRequest) -> dict:
         ) from exc
 
 
+# Diferencia uma sessão encerrada de uma indisponibilidade temporária do provedor.
 def renovar_keycloak(refresh_token: str) -> dict:
     try:
         return criar_openid_keycloak().refresh_token(refresh_token)

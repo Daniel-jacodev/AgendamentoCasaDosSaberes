@@ -1,3 +1,5 @@
+"""Entrega o PDF como download protegido para a equipe acompanhar a utilização da Casa."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response

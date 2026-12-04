@@ -1,3 +1,5 @@
+"""Define intervalos reutilizáveis pelos calendários sem carregar dados pessoais das reservas."""
+
 from datetime import date, datetime
 
 from pydantic import BaseModel

@@ -1,197 +1,247 @@
-# Backend — Agendamento Casa de Saberes
+# Backend da Casa de Saberes Cego Aderaldo
 
-API para consultar a programação da Casa de Saberes, apresentar horários disponíveis e receber solicitações de **visita mediada** ou **uso de espaço**. A equipe administrativa consulta os pedidos e decide manualmente pela aprovação ou recusa. A referência funcional é o [documento de requisitos](Documentação/Requisitos%20-%20Sistema%20de%20Agendamento%20Casa%20de%20Saberes.pdf).
+API FastAPI para consultar a programação, solicitar uso de espaços e agendar visitas mediadas. A agenda pública ajuda o visitante a planejar a ida à Casa. A agenda de gestão permite que a equipe analise solicitações, organize horários e acompanhe o uso dos espaços. Os registros ficam no PostgreSQL e as contas ficam no Keycloak.
 
-Este repositório é dedicado ao **backend em Python, FastAPI e Pydantic**. A autenticação é feita pelo **Keycloak**. O frontend será um **WordPress separado**, responsável pelas páginas, formulários, calendários e acessibilidade.
+- [Executar localmente](#executar-localmente)
+- [Integrar o frontend](#integrar-o-frontend)
+- [Consultar contratos e regras da API](#contratos-e-regras-da-api)
+- [Entender e testar o código](#manutenção-do-backend)
 
-## Estado atual
+## Executar localmente
 
-A API possui rotas de eventos e autenticação com Keycloak: `POST /usuarios` (cadastro), `POST /usuarios/login` (tokens) e `GET /usuarios/me` (perfil autenticado). Consulte o [guia de execução e exemplos](Documentação/Keycloak.md).
+Para desenvolver, use Python 3.13 ou superior, Docker com Compose e Bash. Execute os comandos a partir da raiz do repositório.
 
-## Contrato de eventos do MVP
-
-As consultas retornam `{"eventos": [...]}`.
-
-| Rota | Resultado | Acesso |
-| --- | --- | --- |
-| `GET /eventos/` | Programação confirmada para o público ou todos os eventos com sessão | Bearer do Keycloak opcional |
-| `GET /eventos/pendentes` | Solicitações com status `pendente` | Bearer do Keycloak |
-| `GET /eventos/aceitos` | Programação confirmada, com os campos públicos do evento | Público |
-| `GET /eventos/ordenados` | Todos os eventos por data de início crescente, com desempate pelo ID | Bearer do Keycloak |
-
-Use `GET /eventos/aceitos` para carregar a agenda. A resposta inclui uma entrada para cada ocorrência aceita. O `id` identifica o evento e é compartilhado pela série. Use `ocorrencia_id` como chave única no calendário. As listagens autenticadas de gestão retornam um registro por solicitação.
-
-`POST /eventos/` é público: sem sessão, retorna o evento com status `pendente`; com token válido, identifica o administrador e cria o evento já como `aceito`. O status no JSON de entrada não altera essa regra. O campo `celular` é opcional (até 30 caracteres). Enviar `status="aceito"` no cadastro público mantém o evento pendente; a aprovação exige autenticação.
-
-`POST /eventos/` aceita JSON ou `multipart/form-data`. No formulário multipart, envie o JSON como texto no campo `dados` e, opcionalmente, um PDF de até 3 MB (3.145.728 bytes) no campo `arquivo`. O anexo é salvo em `storage/private/`, e a resposta autenticada de consulta inclui `arquivo_pdf_id`. O papel `administrador` pode baixar o PDF em `GET /eventos/{id}/proposta`.
-
-Ao selecionar a periodicidade `Semanal` ou `Mensal`, envie `data_fim_recorrencia` no formato `AAAA-MM-DD`. A data é inclusiva. `data_inicio` e `data_fim` continuam definindo a primeira ocorrência e a duração de cada repetição. A série semanal repete no mesmo dia da semana. A mensal repete no mesmo dia do mês, usando o último dia nos meses mais curtos. A aprovação verifica todos os horários da série e retorna `409` se houver conflito. Enquanto pendente, a solicitação bloqueia apenas a primeira ocorrência. As ocorrências aceitas aparecem na agenda e são contabilizadas no relatório pelo dia em que cada uma começa.
-
-A reserva pode enviar listas `segmentos` e `pautas` com as opções selecionadas. Os campos singulares continuam disponíveis para clientes antigos. A resposta autenticada indica a origem `solicitacao_publica` ou `administrativo` quando identificável.
-
-`PATCH /eventos/{id}/status` recebe `{"status": "aceito"}`, `{"status": "negado"}` ou `{"status": "cancelado"}`. A edição completa via `PUT /eventos/{id}` também pode atualizar o status. Eventos negados e cancelados liberam o horário e ficam fora dos totais de confirmados e pendentes do relatório. `DELETE /eventos/{id}` exclui o evento e retorna `204`. PATCH, PUT e DELETE exigem token do Keycloak.
-
-O espaço é obrigatório. Os IDs são `1 = Auditório`, `2 = Quintal`, `3 = Salas Expositivas (legado)`, `4 = Varanda`, `5 = Área Externa`, `6 = Sala 1`, `7 = Sala 2` e `8 = Corredor`. As duas salas e o corredor têm agendas independentes. Reservas do espaço legado bloqueiam as duas salas sem bloquear o corredor. Consulte os [comandos de inicialização](scripts/README.md).
-
-## Consultas de visitas mediadas
-
-As consultas retornam `{"visitas": [...]}`.
-
-| Rota | Resultado | Acesso |
-| --- | --- | --- |
-| `GET /visitas/` | Todas as visitas mediadas | Bearer do Keycloak |
-| `GET /visitas/pendentes` | Somente visitas com status `pendente` | Bearer do Keycloak |
-| `GET /visitas/aceitas` | Somente visitas com status `aprovada`, com ID e horários | Público |
-| `GET /visitas/ordenadas` | Todas as visitas por data de início crescente, com desempate pelo ID | Bearer do Keycloak |
-| `POST /visitas/` | Retorna `201` com status `pendente` para pedidos públicos ou `aprovada` para cadastros de administradores | Público, com Bearer do Keycloak opcional |
-| `PATCH /visitas/{id}/status` | Aprova, nega ou cancela com `status` igual a `aprovada`, `negada` ou `cancelada` | Administrador |
-| `DELETE /visitas/{id}` | Alias de cancelamento para clientes antigos, com retorno `204` | Administrador |
-
-Negar ou cancelar libera o horário e mantém o registro. Uma visita aprovada pode ser cancelada.
-
-## Exposições e formulário de visita
-
-| Rota | Contrato | Acesso |
-| --- | --- | --- |
-| `GET /exposicoes/` | Retorna `{"exposicoes": [...]}` com as exposições ativas em ordem de sala | Público |
-| `GET /exposicoes/administracao` | Retorna `salas` (cada uma com `id` e `nome`) e `exposicoes` (ativas e pausadas) | Administrador |
-| `PUT /exposicoes/{sala_id}` | Publica ou edita a exposição da sala e retorna o registro salvo | Administrador |
-| `PUT /exposicoes/{sala_id}/status` | Recebe `{"pausada": true}` para pausar ou `{"pausada": false}` para reativar | Administrador |
-| `GET /visitas/formulario` | Retorna a configuração publicada em `{"campos": [...]}` | Público |
-| `PUT /visitas/formulario` | Substitui a lista de perguntas e retorna a configuração salva | Administrador |
-
-Os IDs do editor são `1 = Sala expositiva 1`, `2 = Sala expositiva 2`, `3 = Corredor` e `4 = Varanda`. Cada sala tem uma exposição. O primeiro PUT publica o conteúdo por padrão. O JSON recebe `nome` (até 120 caracteres), `descricao` (até 500, opcional) e `classificacao` (até 40, opcional). A resposta inclui também `sala_id` e `pausada`. Se `pausada` for omitido em uma edição, o status atual é preservado. É possível enviar `pausada` junto com os demais dados para salvar conteúdo e status em uma única operação. Uma sala desconhecida ou uma alteração de status em sala vazia retorna `404`.
-
-O formulário preserva a ordem de `campos` e de `opcoes`. Cada campo tem `id` único e `titulo`. Os demais atributos são `dica`, `opcoes` e as flags `opcional`, `complementar`, `multipla`, `outro` e `email`. Com `opcoes`, o campo é de seleção, com ou sem múltipla escolha. Sem `opcoes`, é de texto. Antes do primeiro salvamento, a API fornece as perguntas padrão do editor. Enviar `{"campos": []}` publica um formulário vazio. A configuração descreve as perguntas exibidas, e o envio das solicitações continua usando o contrato de `POST /visitas/`.
-
-As tabelas são criadas na inicialização da API. Os dados de protótipo já salvos no navegador podem ser enviados pelos PUTs correspondentes. As novas rotas administrativas exigem token Bearer com o papel de realm `administrador` no claim `realm_access.roles`. O arquivo de importação do Keycloak inclui o papel e seu vínculo com o client da API. Em um realm existente, crie o papel, adicione-o ao escopo do client e atribua-o aos usuários responsáveis. Esses usuários devem entrar novamente para obter um token com o papel.
-
-## Relatório administrativo em PDF
-
-`GET /relatorios/agendamentos?tipo=ambos&data_inicio=2026-11-01&data_fim=2026-11-30`
-
-Envie `Authorization: Bearer <access_token>` com o papel `administrador`. O parâmetro `tipo` aceita `eventos`, `visitas` ou `ambos`. O filtro opcional `status` aceita `todos`, `aceito`, `pendente`, `negado` ou `cancelado`. O período inclui os dois dias informados e usa a data de início de cada agendamento, no horário de Fortaleza. Datas inválidas, campos obrigatórios ausentes ou a data final anterior à inicial retornam `422`.
-
-A resposta contém `application/pdf` e o nome sugerido para download em `Content-Disposition`. Períodos sem agendamentos também retornam um PDF. O relatório informa os totais por status. Os gráficos mostram o percentual de confirmados por dia da semana, hora de início e, nos eventos, por pauta. O ranking apresenta até cinco eventos com maior público estimado, pois o sistema registra previsões de público. Para visitas, o PDF mostra pessoas previstas, grupos com pessoas com deficiência e a distribuição por natureza da instituição.
-
-## Disponibilidade
-
-| Rota pública | Agenda consultada |
-| --- | --- |
-| `GET /disponibilidade?espaco_id=1&data=2026-11-20` | Eventos do espaço escolhido |
-| `GET /visitas/disponibilidade?data=2026-11-20` | Visitas mediadas |
-
-As consultas retornam `horarios_reservaveis` e `bloqueios`, ambos com intervalos no formato `{"data_inicio": "...", "data_fim": "..."}`, em horário local de Fortaleza. Os bloqueios incluem solicitações pendentes e agendamentos confirmados. A API recorta os bloqueios à data consultada, consolida intervalos sobrepostos ou contíguos e retorna apenas seus horários.
-
-As janelas públicas vão das 8h às 12h e das 13h30 às 18h. Para a Área Externa (`espaco_id=5`), o turno é das 18h às 21h. Cada janela indica um intervalo livre dentro do qual o usuário pode escolher início e fim. Para espaços, a consulta omite janelas com menos de duas horas e informa os limites de duração de duas a três horas para a seleção no calendário. Para visitas, a duração é de uma hora. A consulta oferece períodos futuros e a gravação valida as mesmas regras.
-
-## Conflitos na gravação
-
-Criação e alteração recusam períodos que se sobrepõem a outro evento no mesmo espaço, retornando `409` com `detail` explicando o conflito. Eventos em espaços diferentes podem ocorrer simultaneamente. Por exemplo, se existe um evento das 14h às 16h, outro no mesmo espaço das 15h às 17h é recusado; um evento a partir das 16h é permitido. Na alteração, o próprio evento é desconsiderado na verificação.
-
-O fim deve ser posterior ao início; períodos inválidos retornam `422`. Datas sem fuso representam o horário de Fortaleza; datas com offset são convertidas para esse horário antes de salvar e comparar. A API usa um [lock transacional do PostgreSQL](https://www.postgresql.org/docs/17/explicit-locking.html) para serializar a verificação e a gravação e impedir reservas simultâneas conflitantes. Eventos que já estavam cadastrados são preservados.
-
-O cadastro de uma visita retorna `409` se o horário se sobrepuser a outra visita pendente ou aprovada. Horários consecutivos são permitidos e visitas podem ocorrer durante eventos. A gravação de visitas usa a mesma proteção transacional na sua própria agenda.
-
-## Iniciar os serviços
-
-Consulte os [scripts de inicialização](scripts/README.md) para iniciar o backend, o PostgreSQL e o Keycloak separadamente.
-
-## Estrutura
-
-```text
-projsocial/
-├── Documentação/             # Requisitos originais
-├── README.md
-├── app/                      # Pacote Python do backend
-│   ├── __init__.py
-│   ├── config/               # Ambiente, configuração do banco, Keycloak e CORS
-│   ├── controllers/          # APIRouter e operações HTTP públicas/administrativas
-│   ├── dependencies/         # Depends: usuário autenticado, permissões e conexão com banco
-│   ├── models/               # Representação dos dados e acesso à persistência
-│   ├── schemas/              # Pydantic: validação de entrada e contratos JSON de saída
-│   └── services/             # Regras de disponibilidade, conflitos e decisão manual
-└── storage/
-    └── private/              # Portfólios PDF opcionais; arquivos não versionados
+```bash
+cp -n .env.example .env
+# Edite o .env com senhas e segredo de cliente próprios. Configure SMTP se for testar notificações.
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+./scripts/start-db.sh
+./scripts/start-keycloak.sh
+./scripts/start-back.sh
 ```
 
-Cada pasta de `app/` é um pacote Python. `app/main.py` cria a instância FastAPI e registra os routers. Os eventos são persistidos com SQLAlchemy e Psycopg 3 no PostgreSQL do serviço Docker `db`, com volume `app-db-data`. O Keycloak usa um banco separado (`keycloak-db`). As variáveis `DB_*` do `.env` configuram a conexão da API; consulte os [scripts de inicialização](scripts/README.md).
+O último comando mantém a API em primeiro plano, com recarga automática. Ele também inicia e aguarda o PostgreSQL caso o primeiro comando de inicialização do banco tenha sido omitido. O Keycloak tem uma inicialização separada para que seja possível trabalhar nas rotas públicas sem subir o provedor de identidade. Aguarde a importação do realm para testar cadastro e sessão.
 
-## Camadas e fluxo
+| Serviço | Endereço padrão | Finalidade |
+| --- | --- | --- |
+| API | `http://127.0.0.1:8000` | Recebe requisições do frontend. |
+| Swagger e OpenAPI | `http://127.0.0.1:8000/docs`, `/redoc` e `/openapi.json` | Permitem explorar operações e consultar tipos, enums e respostas. |
+| PostgreSQL da API | `127.0.0.1:5432` | Guarda agenda, propostas e conteúdo publicado no volume `app-db-data`. |
+| Keycloak | `http://localhost:8080/admin` | Permite gerenciar identidades e papéis. Usa o volume separado `keycloak-db-data`. |
 
-A organização preserva as responsabilidades do MVC, adaptadas a uma API com frontend externo:
+A API cria as tabelas na inicialização e aplica os ajustes de compatibilidade implementados em `app/config/database.py`. Execute o comando abaixo para confirmar que a API consulta o banco. Uma agenda inicial vazia responde com `{"eventos":[]}`.
 
-| Responsabilidade | Local e função |
+```bash
+curl -i http://127.0.0.1:8000/eventos/aceitos
+```
+
+`Ctrl+C` encerra a API. `docker compose down` para os serviços Docker preservando os volumes. Consulte os comandos de logs e portas no [guia dos scripts](scripts/README.md) e o cadastro do realm no [guia do Keycloak](Documentação/Keycloak.md).
+
+### Configuração por ambiente
+
+| Variáveis | Uso |
 | --- | --- |
-| Model | `models/` representa e persiste solicitações e atividades. `services/` concentra as regras que operam sobre esses dados. |
-| Controller | `controllers/` declara as rotas com `APIRouter`, recebe dados validados e chama os serviços ou modelos. |
-| View | As telas ficam no WordPress. Na API, `schemas/` define as representações JSON de saída usando Pydantic e `response_model`. |
-| Validação | `schemas/` define tipos e restrições dos dados recebidos; as regras de negócio ficam em `services/`. |
-| Autorização e recursos | `dependencies/` verifica identidade e permissões e fornece recursos por requisição através de `Depends`. |
-| Configuração | `config/` centraliza parâmetros de ambiente e conexões. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Conexão da API ao PostgreSQL. Nome, usuário e senha também inicializam o banco local no Compose. |
+| `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_DB_*` | Conta de administração inicial e banco do Keycloak local. |
+| `KEYCLOAK_PORT`, `KEYCLOAK_HOSTNAME` | Porta no host e endereço público do Keycloak local. |
+| `KEYCLOAK_SERVER_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET` | Endereço alcançável pelo backend e credenciais do cliente. O ID do cliente é a audiência esperada do token. |
+| `KEYCLOAK_ISSUER_URL` | Emissor esperado do token quando o endereço público do realm difere do endereço interno usado pela API. |
+| `CORS_ORIGINS` | Origens dos frontends que chamarão a API pelo navegador. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_REPLY_TO` | Envio de notificações. A porta padrão é `587`. O remetente usa `SMTP_USER` quando `SMTP_FROM` está ausente. `SMTP_REPLY_TO` é opcional. |
 
-Os próprios controllers agrupam as rotas em routers. Os schemas de entrada e saída devem ser distintos quando necessário, para que respostas públicas exponham apenas os campos previstos.
+## Integrar o frontend
 
-Fluxo: **WordPress → controller + schema de entrada + dependências → serviço/modelo → schema de saída → JSON para o WordPress**. Controllers coordenam HTTP; serviços aplicam as regras; modelos concentram a persistência. Uma transação deverá proteger a aprovação contra decisões simultâneas sobre horários conflitantes, conforme as regras de ocupação que forem definidas.
+### Endereço da API e CORS
 
-## Autenticação e integração
+No repositório do frontend `Casa-dos-saberes`, inicie o servidor com `API_URL=http://127.0.0.1:8000 ./scripts/iniciar.sh` e abra `http://127.0.0.1:3000`. O JavaScript chama o FastAPI diretamente. Em hospedagem estática, o endereço vem de `js/config.js`. Uma integração WordPress também pode definir `globalThis.csaConfig = { apiUrl: 'https://api.seusite.com.br' }` antes de carregar os scripts de configuração e acesso à API. Use um endereço acessível ao navegador e mantenha os segredos no backend.
 
-Para iniciar o Keycloak em Docker e configurar o realm e o cliente OIDC, consulte o [guia de Keycloak](Documentação/Keycloak.md).
-
-O Keycloak gerencia usuários, credenciais, login, logout e expiração de sessões/tokens. A integração do WordPress com o Keycloak obterá o **access token** do usuário administrativo por OpenID Connect. As chamadas administrativas à API enviarão `Authorization: Bearer <access_token>`.
-
-O backend deverá validar assinatura, expiração, emissor e audiência do token com as chaves públicas do Keycloak, além de exigir a permissão administrativa configurada. Essas verificações ficam em `dependencies/`. Token ausente ou inválido resulta em `401`; identidade válida sem a permissão necessária resulta em `403`. A sessão do WordPress, por si só, não autoriza acesso à API.
-
-As decisões deverão registrar a referência `sub` do usuário do Keycloak para identificar quem aprovou ou recusou o pedido. Credenciais e hashes de senha ficam sob responsabilidade do Keycloak. Consultas públicas e envio de solicitações são acessíveis ao usuário externo sem login, conforme o fluxo dos requisitos.
-
-Realm, clients, audiência da API e permissões serão definidos na integração. As origens do WordPress devem ser explicitamente permitidas em CORS quando o navegador acessar a API diretamente. CORS configura o acesso entre origens; a autorização administrativa continua sendo verificada pela API.
-
-## Domínio e requisitos
-
-| Dados | Finalidade |
-| --- | --- |
-| Solicitação | Tipo de pedido, intervalo solicitado, contato, proposta e referência ao espaço quando aplicável; status `pendente`, `aprovada` ou `recusada`, com registro da decisão e de seu autor. |
-| Atividade publicada | Informações confirmadas e divulgadas na programação pública. Aprovação de um pedido e publicação precisam de regras próprias. |
-| Identidade administrativa | Usuário e permissões no Keycloak; o backend registra a referência do autor das decisões. |
-
-O espaço é uma referência a um catálogo mantido fora do sistema, conforme a definição do documento. Imagens e cores podem ser fornecidas por metadados estáticos ou por uma fonte externa, conforme o catálogo que for levantado.
-
-| Requisitos | Responsabilidade prevista |
-| --- | --- |
-| RF01–RF03 | Consultas distintas de programação pública e disponibilidade; os dois calendários são apresentados no WordPress. |
-| RF04–RF09 | Recebimento de pedidos, validação de contato e dados da proposta, incluindo características e classificação indicativa conforme a prioridade de cada requisito. |
-| RF10 | Portfólio PDF opcional, com acesso protegido em `storage/private/`; a descrição textual permanece disponível. |
-| RF12 | Login pelo Keycloak e proteção das operações administrativas pela API. |
-| RF13–RF17 | Listagem, detalhes, calendário interno, identificação de conflitos e decisão manual. |
-| RF18–RF19 | Registro da situação após a atividade e retorno ao solicitante, conforme prioridade e definição do canal de notificação. |
-| RF21–RF22 | Metadados dos espaços para imagens e cores consistentes nas telas do WordPress. |
-
-Dados de contato e anexos devem ter acesso restrito e não devem aparecer nas respostas públicas ou nos logs. O backend deverá validar PDFs e limitar seu tamanho quando esse recurso for implementado. A proteção dos dados de contato atende ao RNF08; o RNF07 será atendido pela configuração segura do Keycloak e pela validação dos tokens na API. A interface e os requisitos de acessibilidade pertencem ao WordPress.
-
-## Decisões pendentes do produto
-
-- **Disponibilidade:** duração de visitas e regras para reservas que ocupem toda a Casa.
-- **Espaços:** catálogo, imagens e fonte dos metadados, preservando o escopo sem cadastro administrativo próprio de espaços.
-- **Publicação:** como atividades confirmadas entram na programação pública.
-- **Notificação:** retorno manual ou e-mail automático (RF19).
-- **Visitas sem agendamento:** aplicação da exceção para grupos pequenos (RNG02).
-
-A confirmação é sempre manual (RNG01), não há cobrança (RNG03), e 48 horas é um prazo de referência para retorno (RNG04). O RF20 é atendido pela rota de relatório administrativo em PDF. Essas definições pendentes não impedem a organização das pastas, mas devem orientar a implementação das respectivas funcionalidades.
-
-Referências técnicas: [organização com APIRouter e dependências](https://fastapi.tiangolo.com/tutorial/bigger-applications/), [schemas de resposta no FastAPI](https://fastapi.tiangolo.com/tutorial/response-model/) e [OpenID Connect no Keycloak](https://www.keycloak.org/securing-apps/oidc-layers).
-
-
-## Frontend e CORS
-
-O frontend chama esta API diretamente, sem proxy. As origens locais padrão são
-`http://127.0.0.1:3000` e `http://localhost:3000`. Para outra porta, Live Server ou
-WordPress, configure `CORS_ORIGINS` no `.env` e reinicie a API:
+As origens locais `http://127.0.0.1:3000` e `http://localhost:3000` são permitidas por padrão. Para outra porta ou domínio, defina no `.env` e reinicie a API. Cada origem contém protocolo, domínio e porta, quando aplicável.
 
 ```dotenv
 CORS_ORIGINS=http://127.0.0.1:3000,http://localhost:3000,https://seusite.com.br
 ```
 
-Use apenas origens (protocolo, domínio e porta, sem caminho). O middleware permite
-`GET`, `POST`, `PUT`, `PATCH` e `DELETE`, com os cabeçalhos `Authorization` e `Content-Type`,
-e responde ao preflight OPTIONS. A autenticação por Bearer continua obrigatória
-nas rotas protegidas; cookies do WordPress não são utilizados.
+O middleware responde ao preflight do navegador, aceita os métodos `GET`, `POST`, `PUT`, `PATCH` e `DELETE` e permite os cabeçalhos `Authorization` e `Content-Type`. Ele expõe `Content-Disposition` para que o frontend possa usar o nome sugerido nos downloads.
+
+### Sessão e permissões
+
+A API delega cadastro, senhas e emissão de tokens ao Keycloak para centralizar o controle de acesso. A sessão do frontend é apresentada à API por meio do cabeçalho `Authorization: Bearer <access_token>`. A API verifica assinatura, expiração, emissor, audiência e presença de `sub`. Nas rotas marcadas como **Administrador**, ela também confere o papel de realm `administrador` em `realm_access.roles`. Atribua o papel no Keycloak e faça novo login para que ele apareça no token.
+
+| Operação | Entrada e resultado | Finalidade |
+| --- | --- | --- |
+| `POST /usuarios` | JSON com `nome`, `email` e `senha` de 8 a 128 caracteres. Retorna `201` com `id`, `nome` e `email`. | Cria a identidade usada para entrar. |
+| `POST /usuarios/login` | JSON com `email` e `senha`. Retorna tokens e validades. | Inicia a sessão usada nas operações protegidas. |
+| `POST /usuarios/refresh` | JSON com `refresh_token`. Retorna novo par de tokens e validades. | Renova o acesso durante o uso do painel sem exigir nova senha. |
+| `GET /usuarios/me` | Exige Bearer. Retorna `id`, `nome` e `email`. | Permite restaurar a identidade do usuário ao abrir o painel. |
+
+Login e renovação retornam `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in` e `token_type`. Use o access token no cabeçalho e reserve o refresh token para a rota de renovação. Após `401` numa operação protegida, o frontend pode renovar uma vez e repetir a operação com o novo token. Se a renovação for recusada, solicite novo login.
+
+### Respostas e tratamento de erros
+
+| HTTP | Significado para a integração |
+| --- | --- |
+| `200` / `201` | Consulta ou atualização realizada / registro criado. Use a resposta para atualizar o estado da interface. |
+| `204` | Operação realizada com corpo vazio. |
+| `400` | Entrada recusada pela operação, por exemplo PDF inválido ou acima do limite. |
+| `401` | Credenciais recusadas, sessão expirada ou Bearer exigido e ausente ou inválido. |
+| `403` | Token válido sem o papel exigido pela rota. |
+| `404` | Registro, sala ou anexo solicitado indisponível. |
+| `409` | Conflito de agenda, de transição de status ou e-mail já cadastrado. Atualize a disponibilidade se o conflito for de horário. |
+| `422` | Campo ou regra de entrada inválida. `detail` pode ser texto ou uma lista com localização e mensagem do erro. |
+| `502` / `503` | Falha na comunicação com o provedor de identidade ou configuração de cadastro ausente. |
+
+### Exemplo de solicitação de evento
+
+Escolha uma data futura e consulte as janelas para o espaço 5. O intervalo de exemplo abaixo vai das 18h às 20h. Use-o somente se estiver contido em uma janela devolvida pela consulta.
+
+```bash
+API_URL=http://127.0.0.1:8000
+DIA=2027-06-15
+curl -fsS "$API_URL/disponibilidade?espaco_id=5&data=$DIA"
+
+curl -i "$API_URL/eventos/" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"titulo\": \"Mostra de curtas\",
+    \"descricao\": \"Sessão de curtas seguida de conversa com o público.\",
+    \"espaco_id\": 5,
+    \"data_inicio\": \"${DIA}T18:00:00\",
+    \"data_fim\": \"${DIA}T20:00:00\",
+    \"email\": \"contato@example.com\"
+  }"
+```
+
+Sem Bearer, o POST retorna `201` com o ID e o status `pendente`. Use esse ID na fila de gestão. Um evento confirmado passa a aparecer em `GET /eventos/aceitos`.
+
+## Contratos e regras da API
+
+As tabelas distinguem acesso **Público**, **Bearer** (token válido) e **Administrador** (token válido com o papel). Os endereços usam a barra final onde ela faz parte da rota.
+
+### Disponibilidade e horários
+
+O calendário de disponibilidade orienta a escolha de um horário antes do envio. A programação pública divulga o que já foi confirmado. A API usa os mesmos limites de expediente e duração na consulta e na gravação. No PostgreSQL, um bloqueio transacional por tabela serializa a verificação e a gravação para impedir pedidos simultâneos conflitantes.
+
+| Rota pública | Agenda |
+| --- | --- |
+| `GET /disponibilidade?espaco_id=5&data=AAAA-MM-DD` | Agenda do espaço selecionado. |
+| `GET /visitas/disponibilidade?data=AAAA-MM-DD` | Agenda de mediação, independente da agenda de eventos. |
+
+As respostas incluem `data`, `bloqueios` e `horarios_reservaveis`. Cada intervalo tem `data_inicio` e `data_fim`. A consulta de espaços também retorna `espaco_id`, `duracao_minima_horas` e `duracao_maxima_horas`. Os bloqueios agrupam períodos sobrepostos ou contíguos de pedidos pendentes e confirmados. O usuário escolhe um intervalo inteiro dentro de uma janela livre. Horários consecutivos são permitidos.
+
+O horário civil é o de Fortaleza (`America/Fortaleza`). Envie datas e horas como `AAAA-MM-DDTHH:mm:ss`. Se houver offset, a API converte para Fortaleza antes de comparar e salvar. As respostas usam o horário civil. O início precisa ser futuro, e o período precisa caber em um turno.
+
+- **Eventos diurnos** duram de duas a três horas e ocorrem das 8h às 12h ou das 13h30 às 18h.
+- **Evento noturno** dura de duas a três horas e ocorre das 18h às 21h.
+- **Visitas mediadas** duram uma hora e ocorrem nos turnos diurnos.
+
+O frontend pode consultar novamente a disponibilidade antes de enviar o pedido. Se outro pedido ocupar o intervalo até a gravação, a API responde `409`.
+
+### Eventos e propostas
+
+O fluxo de eventos reúne a proposta, a reserva e a decisão da equipe. Esse vínculo permite planejar o uso de cada espaço e divulgar apenas atividades confirmadas.
+
+| ID | Espaço | ID | Espaço |
+| --- | --- | --- | --- |
+| 1 | Auditório | 6 | Sala 1 |
+| 2 | Quintal | 7 | Sala 2 |
+| 3 | Salas Expositivas (legado) | 8 | Corredor |
+| 4 | Varanda | 9 | Lateral |
+| 5 | Evento noturno | | |
+
+Os IDs são compartilhados com o frontend e persistidos nas reservas. Uma reserva no espaço legado 3 também ocupa Sala 1 e Sala 2, de IDs 6 e 7. As duas salas têm agendas independentes entre si. Corredor e Lateral também têm agendas próprias.
+
+| Rota | Acesso | Uso |
+| --- | --- | --- |
+| `GET /eventos/` | Público ou Bearer | Sem sessão, retorna programação pública. Com token, lista os registros completos para a gestão. |
+| `GET /eventos/aceitos` | Público | Carrega a programação confirmada. |
+| `GET /eventos/pendentes` | Bearer | Carrega a fila de análise por data e ID. |
+| `GET /eventos/ordenados` | Bearer | Carrega todos os registros por data de início, com desempate por ID. |
+| `POST /eventos/` | Público ou Bearer | Recebe uma proposta pública pendente ou cadastra um evento aceito com sessão. |
+| `PUT /eventos/{id}` | Bearer | Atualiza dados e status com o contrato `EventoUpdate`. |
+| `PATCH /eventos/{id}/status` | Bearer | Registra a decisão com `{"status":"aceito"}`, `negado` ou `cancelado`. |
+| `GET /eventos/{id}/proposta` | Administrador | Baixa o PDF privado para análise. |
+| `DELETE /eventos/{id}` | Bearer | Exclui o registro e retorna `204`. Use o status `cancelado` para preservar o histórico. |
+
+As listagens retornam `{"eventos":[...]}`. A versão pública expõe título, descrição, classificação indicativa, espaço, status, início e fim, além dos identificadores. Cada ocorrência de uma série tem um `ocorrencia_id` próprio para usar como chave no calendário. Use o `id` do evento para operações de gestão na série.
+
+Para criar, envie `titulo`, `descricao`, `espaco_id`, `data_inicio` e `data_fim` em JSON. Contato, classificação, estimativa de público e link complementar podem acompanhar a solicitação. O status inicial é definido pela sessão. O registro indica `origem` como `solicitacao_publica` ou `administrativo` quando identificável. Os campos `segmentos` e `pautas` aceitam listas, e `segmento` e `pauta` preservam a compatibilidade com clientes anteriores. Para mudar apenas o status, use o PATCH. O PUT recebe os campos obrigatórios da proposta e assume `pendente` se o status for omitido.
+
+Para anexar a proposta, use `multipart/form-data` com o JSON como texto no campo `dados` e o PDF no campo `arquivo`. O backend verifica o tipo e o cabeçalho do PDF e limita o conteúdo a 3 MiB (3.145.728 bytes). O arquivo fica em `storage/private/` e seu ID aparece nas respostas completas. Mantenha esse diretório fora dos arquivos servidos pelo frontend.
+
+Para uma série, envie `periodicidade` igual a `Semanal` ou `Mensal` e `data_fim_recorrencia` como `AAAA-MM-DD`, inclusive. A primeira ocorrência define o horário e a duração das demais. A repetição semanal usa o mesmo dia da semana. A mensal usa o mesmo dia do mês ou o último dia de meses mais curtos. O pedido pendente ocupa a primeira data enquanto a equipe analisa a proposta. Na confirmação, a API verifica a série completa. Estados `negado` e `cancelado` liberam os horários.
+
+### Visitas mediadas
+
+O fluxo de visitas permite à equipe reservar tempo de mediação e preparar o atendimento com antecedência. A solicitação registra o tamanho do grupo, os contatos e, quando aplicável, informações para planejar a acessibilidade.
+
+| Rota | Acesso | Uso |
+| --- | --- | --- |
+| `GET /visitas/` e `GET /visitas/ordenadas` | Bearer | Carregam as visitas completas para a gestão. |
+| `GET /visitas/pendentes` | Bearer | Carrega a fila de análise. |
+| `GET /visitas/aceitas` | Público | Exibe ID, status e período das visitas aprovadas. |
+| `POST /visitas/` | Público ou Bearer | Cria uma visita `pendente`. Um token com o papel de administrador cria a visita como `aprovada`. |
+| `PATCH /visitas/{id}/horario` | Administrador | Remarca uma visita pendente ou aprovada com novos `data_inicio` e `data_fim`. |
+| `PATCH /visitas/{id}/status` | Administrador | Aprova, nega ou cancela. |
+| `DELETE /visitas/{id}` | Administrador | Mantém a operação antiga de cancelamento, preserva o registro e retorna `204`. |
+
+As consultas retornam `{"visitas":[...]}`. No POST, envie `nome_responsavel`, `email`, `telefone`, `quantidade_pessoas`, `data_inicio` e `data_fim`. Campos opcionais incluem dados da instituição, composição do grupo e observações. Quando `possui_pcd` for verdadeiro, informe `quantidade_pcd` maior que zero. Use o status retornado para informar ao solicitante se o pedido aguarda análise ou foi aprovado.
+
+Uma visita pendente pode mudar para `aprovada`, `negada` ou `cancelada`. Uma visita aprovada pode ser cancelada. Negativa e cancelamento liberam o horário e mantêm o registro. A remarcação revalida expediente, duração e conflitos.
+
+### Exposições e formulário de visita
+
+A vitrine ajuda o visitante a decidir o que conhecer. O editor permite à equipe publicar ou pausar exposições sem alterar o site. O formulário configurável permite ajustar as perguntas usadas no planejamento das visitas enquanto o contrato de agendamento continua estável.
+
+| Rota | Acesso | Uso |
+| --- | --- | --- |
+| `GET /exposicoes/` | Público | Retorna `{"exposicoes":[...]}` com conteúdo ativo em ordem de sala. |
+| `GET /exposicoes/administracao` | Administrador | Retorna salas e exposições, incluindo as pausadas. |
+| `PUT /exposicoes/{sala_id}` | Administrador | Cria ou edita o conteúdo e pode atualizar a publicação na mesma operação. |
+| `PUT /exposicoes/{sala_id}/status` | Administrador | Recebe `{"pausada":true}` para pausar ou `false` para reativar. |
+| `GET /visitas/formulario` | Público | Obtém a lista publicada de perguntas na ordem de exibição. |
+| `PUT /visitas/formulario` | Administrador | Substitui a configuração publicada e retorna a versão salva. |
+
+O editor usa os IDs `1 = Sala expositiva 1`, `2 = Sala expositiva 2`, `3 = Corredor` e `4 = Varanda`. Cada sala tem uma exposição. Envie `nome` e, opcionalmente, `descricao`, `classificacao` e `pausada`. O primeiro PUT publica por padrão. Se `pausada` for omitido em uma edição, conserva-se o status atual. Sala desconhecida ou mudança de status em sala vazia retorna `404`.
+
+A configuração usa `{"campos":[...]}`. Cada pergunta tem `id` único e `titulo`, com `dica`, `opcoes` e flags `opcional`, `complementar`, `multipla`, `outro` e `email` opcionais. Com opções, renderize seleção simples ou múltipla de acordo com as flags. Sem opções, renderize texto. Antes do primeiro salvamento, a API entrega as perguntas padrão. `{"campos":[]}` publica uma configuração vazia. Na integração, mapeie as respostas para `VisitaCreate` e preserve na tela os dados exigidos pelo POST. O frontend atual envia respostas sem campo próprio para `observacoes`, respeitando o limite de mil caracteres.
+
+### Relatórios em PDF
+
+A equipe pode exportar um recorte da agenda para acompanhar procura, horários e público previsto. O PDF conta status separadamente e usa agendamentos confirmados nos gráficos de distribuição e nos indicadores de público. Nos eventos, contabiliza ocorrências pela data em que começam, apresenta pautas e ranqueia até cinco ocorrências pelo público estimado. Nas visitas, inclui pessoas previstas, grupos com pessoas com deficiência e natureza da instituição.
+
+Faça `GET /relatorios/agendamentos` com papel de administrador. Envie `tipo` igual a `eventos`, `visitas` ou `ambos` e as datas obrigatórias `data_inicio` e `data_fim` no formato `AAAA-MM-DD`. O período inclui os dois dias no fuso de Fortaleza. O filtro opcional `status` aceita `todos`, `aceito`, `pendente`, `negado` e `cancelado`. Para visitas, `aceito`, `negado` e `cancelado` correspondem a `aprovada`, `negada` e `cancelada`.
+
+A resposta usa `application/pdf` e sugere um nome em `Content-Disposition`. Um período sem dados também retorna PDF. No navegador, leia o corpo como `Blob` para abrir ou salvar o arquivo. Aplique o mesmo tratamento binário ao baixar propostas.
+
+### Notificações por e-mail
+
+O serviço avisa o responsável quando a equipe aprova, altera, nega ou cancela uma solicitação, para que ele possa se organizar sem consultar o painel. A tarefa é agendada depois da gravação e usa SMTP com STARTTLS. A criação pública pendente fica disponível para análise no painel.
+
+Em desenvolvimento, configure uma conta SMTP de teste para verificar o envio. Falta de configuração, de destinatário no evento ou falha do SMTP aparece nos logs. A alteração na agenda permanece gravada mesmo quando o envio falha. O processamento roda como tarefa em segundo plano do próprio processo da API.
+
+## Manutenção do backend
+
+| Local | Responsabilidade |
+| --- | --- |
+| `app/main.py` | Monta a API, aplica CORS e prepara o banco antes de atender requisições. |
+| `app/config/` | Carrega parâmetros do ambiente, fornece uma sessão de banco por requisição e prepara tabelas e ajustes de compatibilidade. |
+| `app/constants/` | Centraliza identificadores, catálogos e horários usados em mais de uma funcionalidade. |
+| `app/controllers/` | Coordena os contratos HTTP e declara as dependências de autenticação e de banco. |
+| `app/schemas/` | Valida entradas e delimita respostas. Schemas públicos restringem os dados divulgados em calendários. |
+| `app/services/` | Aplica regras de agenda, recorrência, publicação, autenticação, relatório e notificação. As dependências de autorização ficam em `app/services/auth.py`. |
+| `app/models/` | Define as entidades persistidas e as restrições de integridade do banco. |
+| `docker/keycloak/` | Fornece a configuração de realm para inicializar o ambiente local. |
+| `storage/private/` | Guarda os PDFs de propostas. Ao migrar uma instalação, preserve o volume de dados e o diretório privado com o caminho esperado pelo backend. |
+| `tests/` | Exercita contratos e regras com SQLite em memória, relógio fixo e integrações externas simuladas. |
+
+O fluxo de uma requisição passa pelo controller, pela validação de entrada e pelas dependências, segue para o serviço e o modelo quando há persistência e retorna pelo contrato de saída. Essa divisão permite alterar regras de negócio em um ponto compartilhado por formulário, calendário e painel.
+
+Use `uv` para instalar as dependências de desenvolvimento e executar os testes.
+
+```bash
+uv sync
+.venv/bin/python -m pytest -q
+```
+
+A suíte local usa SQLite. A inicialização e os bloqueios transacionais específicos do PostgreSQL podem ser conferidos no ambiente integrado. O [documento original de requisitos](Documentação/Requisitos%20-%20Sistema%20de%20Agendamento%20Casa%20de%20Saberes.pdf) dá o contexto do projeto. Para os contratos em execução, consulte `/openapi.json` e os schemas correspondentes em `app/schemas/`.

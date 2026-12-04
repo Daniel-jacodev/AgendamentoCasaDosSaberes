@@ -1,3 +1,5 @@
+"""Persiste mudanças nos editores para que a equipe publique conteúdo sem alterar o frontend."""
+
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -23,6 +25,7 @@ def listar_exposicoes(db: Session, *, incluir_pausadas: bool = False):
 
 def salvar_exposicao(db: Session, sala_id: int, conteudo: ExposicaoSalvar) -> ExposicaoResponse:
     campos = conteudo.model_dump()
+    # Uma edição de texto preserva a visibilidade escolhida anteriormente.
     if 'pausada' not in conteudo.model_fields_set:
         del campos['pausada']
 
@@ -48,11 +51,13 @@ def alterar_status_exposicao(db: Session, sala_id: int, pausada: bool) -> Exposi
 
 def consultar_formulario(db: Session) -> FormularioVisitaSchema:
     formulario = db.get(FormularioVisita, FORMULARIO_ID)
+    # A instalação já oferece as perguntas padrão antes da primeira publicação.
     if formulario is None:
         return FORMULARIO_PADRAO
     return FormularioVisitaSchema(campos=formulario.campos)
 
 
+# Substitui a lista inteira numa gravação, preservando a ordem escolhida no editor.
 def salvar_formulario(db: Session, formulario: FormularioVisitaSchema) -> FormularioVisitaSchema:
     campos = formulario.model_dump(mode='json', exclude_defaults=True)['campos']
     insert = sqlite_insert if db.get_bind().dialect.name == 'sqlite' else pg_insert

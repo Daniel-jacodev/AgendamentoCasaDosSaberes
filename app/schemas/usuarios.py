@@ -1,3 +1,5 @@
+"""Valida as entradas de autenticação e restringe a saída aos dados de sessão e perfil usados pelo frontend."""
+
 from pydantic import BaseModel, EmailStr, Field, SecretStr
 
 

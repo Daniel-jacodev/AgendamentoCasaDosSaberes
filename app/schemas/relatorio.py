@@ -1,3 +1,5 @@
+"""Padroniza o recorte do PDF para a equipe comparar os dois tipos de agendamento com o mesmo filtro."""
+
 from datetime import date
 from typing import Literal, Self
 

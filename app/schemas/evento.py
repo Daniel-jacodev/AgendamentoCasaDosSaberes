@@ -1,3 +1,5 @@
+"""Valida propostas e define projeções distintas para a programação pública e a gestão de eventos."""
+
 from datetime import date, datetime
 from typing import Literal, Self
 
@@ -120,6 +122,7 @@ class EventoWrite(EventoBase):
     ) -> datetime:
         return horario_local(valor)
 
+    # Recusa datas incoerentes antes que o serviço tente expandir os intervalos da série.
     @model_validator(mode='after')
     def validar_periodo(self) -> Self:
         if self.data_fim <= self.data_inicio:
@@ -134,6 +137,7 @@ class EventoWrite(EventoBase):
         return self
 
 
+# O status recebido é aceito por compatibilidade. O controller decide o estado inicial.
 class EventoCreate(EventoWrite):
     status: StatusEvento = Field(
         default='pendente',
@@ -169,6 +173,7 @@ class EventoResponse(EventoBase):
     status: StatusEvento = 'pendente'
     origem: Literal['solicitacao_publica', 'administrativo'] | None = None
 
+    # Adapta reservas antigas para clientes que esperam listas e identificação da origem.
     @model_validator(mode='after')
     def preencher_legado(self) -> Self:
         if self.segmentos is None:
@@ -188,6 +193,7 @@ class EventosResponse(BaseModel):
     eventos: list[EventoResponse]
 
 
+# Delimita os campos divulgados na programação e mantém os contatos fora da resposta pública.
 class EventoPublicoResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
@@ -202,6 +208,7 @@ class EventoPublicoResponse(BaseModel):
     data_fim: datetime
     espaco_id: int
 
+    # Uma série compartilha o ID do evento. A data diferencia as entradas no calendário.
     @computed_field
     @property
     def ocorrencia_id(self) -> str:

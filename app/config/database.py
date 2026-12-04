@@ -1,3 +1,5 @@
+"""Abre sessões por requisição e prepara bancos novos ou existentes antes de aceitar agendamentos."""
+
 from collections.abc import Generator
 
 from sqlalchemy import URL, CheckConstraint, Table, create_engine, inspect
@@ -9,6 +11,7 @@ from sqlalchemy.schema import CreateColumn
 
 from app.config.config import settings
 
+# A URL estruturada aceita caracteres especiais nas credenciais sem montagem manual da conexão.
 DATABASE_URL = URL.create(
     'postgresql+psycopg',
     username=settings.db_user,
@@ -30,6 +33,7 @@ table_registry = Base.registry  # é usado para configurar os testes
 metadata = Base.metadata
 
 
+# O fechamento devolve a conexão ao pool e encerra transações que ficaram abertas.
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
@@ -38,6 +42,7 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+# Atualiza as restrições antigas para aceitar o fluxo de decisão e preservar vínculos com propostas.
 def _restricoes_eventos(inspector: Inspector, tabela: Table) -> list[str]:
     alteracoes = []
     restricoes = {item['name']: item['sqltext'] for item in inspector.get_check_constraints('eventos')}
@@ -108,6 +113,7 @@ def _atualizar_tabela_eventos(connection: Connection, tabela: Table) -> None:
         connection.exec_driver_sql('ALTER TABLE eventos ' + ', '.join(alteracoes))
 
 
+# Converte o status antigo sem perder as decisões registradas antes da mudança de vocabulário.
 def _atualizar_tabela_visitas(connection: Connection) -> None:
     inspector = inspect(connection)
     restricoes = {item['name']: item['sqltext'] for item in inspector.get_check_constraints('visitas')}

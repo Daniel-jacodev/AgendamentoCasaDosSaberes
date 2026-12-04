@@ -1,3 +1,5 @@
+"""Coordena horários, anexos, decisões e notificações dentro do fluxo de reservas de espaços."""
+
 from datetime import datetime, time
 from heapq import merge
 from pathlib import Path
@@ -47,6 +49,7 @@ def get(
     return list(db.scalars(query))
 
 
+# Expande séries aceitas para o calendário receber uma entrada por ocorrência.
 def listar_programacao(db: Session) -> list[EventoPublicoResponse]:
     programacao = []
     for evento in get(db, status_evento='aceito'):
@@ -64,6 +67,7 @@ def _validar_disponibilidade(
     status_evento: StatusEvento,
     evento_id: int | None = None,
 ) -> None:
+    # Um pedido em análise segura a primeira data. A aprovação verifica todas as ocorrências.
     limite = dados.data_fim_recorrencia if status_evento == 'aceito' else None
     ultimo_dia = limite or dados.data_fim.date()
     primeiro_dia = dados.data_inicio.date()
@@ -77,6 +81,7 @@ def _validar_disponibilidade(
 
     novos = intervalos_evento((dados.data_inicio, dados.data_fim), dados.periodicidade, limite)
     novo = next(novos, None)
+    # Mescla séries já ordenadas para comparar os horários sem materializar toda a agenda.
     ocupados = merge(
         *(intervalos_programados(evento, desde=primeiro_dia, ate=ultimo_dia) for evento in db.scalars(query))
     )
@@ -94,6 +99,7 @@ def _validar_disponibilidade(
             )
 
 
+# Mantém os campos singulares usados por clientes antigos e conserva a seleção múltipla em edições.
 def _classificacoes(dados: EventoWrite, evento: Evento | None = None) -> dict:
     valores = {}
     for singular, plural in (('segmento', 'segmentos'), ('pauta', 'pautas')):
@@ -144,6 +150,7 @@ def create(
         db.add(evento)
         db.commit()
     except Exception:
+        # Remove o arquivo recém-gravado se o banco não conseguir registrar a proposta.
         db.rollback()
         if caminho is not None:
             caminho.unlink(missing_ok=True)
@@ -158,6 +165,7 @@ def create(
 def _salvar_pdf(db: Session, arquivo: UploadFile, caminho: Path) -> int:
     if arquivo.size is not None and arquivo.size > LIMITE_PDF:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'O arquivo excede o limite permitido de 3 MB.')
+    # Limita a leitura mesmo quando o tamanho do upload é desconhecido e confere o cabeçalho do PDF.
     conteudo = arquivo.file.read(LIMITE_PDF + 1)
     if arquivo.content_type != 'application/pdf' or not conteudo.startswith(b'%PDF-'):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Apenas arquivos PDF são permitidos.')
@@ -183,6 +191,7 @@ def consultar_pdf(db: Session, evento_id: int) -> tuple[str, Path | bytes] | Non
     if arquivo is None:
         return None
     nome = Path(arquivo.nome_original.replace('\\', '/')).name or 'proposta.pdf'
+    # Restringe a leitura ao diretório privado e mantém a consulta aos PDFs guardados no banco antigo.
     raiz = PASTA_PDFS.resolve()
     caminho = Path(arquivo.caminho_local).resolve()
     if caminho.is_relative_to(raiz) and caminho.is_file():
@@ -223,6 +232,7 @@ def update(
             evento.id,
         )
 
+    # Revalida o expediente quando a reserva muda de horário ou espaço, permitindo editar dados históricos.
     if (
         dados.data_inicio,
         dados.data_fim,
@@ -330,6 +340,7 @@ def update_status(db: Session,evento_id: int,
     if evento is None:
         return None
 
+    # Uma decisão repetida retorna o estado salvo sem disparar outro e-mail.
     if evento.status == novo_status:
         return evento
 

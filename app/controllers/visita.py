@@ -1,3 +1,5 @@
+"""Reúne as rotas da agenda de mediação e do editor de perguntas usado no atendimento aos grupos."""
+
 from datetime import date
 from typing import Annotated
 
@@ -82,6 +84,7 @@ def create_visita(
     db: T_Session,
     claims: Annotated[dict | None, Depends(get_optional_user_claims)],
 ):
+    # A equipe com papel administrativo pode cadastrar uma visita já aprovada.
     status_visita = (
         StatusVisitaEnum.APROVADA if claims and tem_papel_administrador(claims) else StatusVisitaEnum.PENDENTE
     )
@@ -109,6 +112,7 @@ def atualizar_status_visita(visita_id: int, dados: VisitaStatusUpdate, tarefas: 
     return visita
 
 
+# Preserva o contrato dos clientes antigos e o histórico usado pela equipe.
 @router.delete(
     '/{visita_id}',
     status_code=status.HTTP_204_NO_CONTENT,

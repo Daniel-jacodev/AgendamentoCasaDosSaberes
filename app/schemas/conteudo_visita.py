@@ -1,3 +1,5 @@
+"""Valida o conteúdo dos editores antes de publicá-lo para os visitantes."""
+
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -65,6 +67,7 @@ class FormularioVisitaSchema(BaseModel):
 
     campos: list[CampoFormularioVisita] = Field(max_length=100)
 
+    # IDs únicos permitem ao frontend associar respostas às perguntas mesmo após reordená-las.
     @model_validator(mode='after')
     def validar_ids(self) -> Self:
         if len({campo.id for campo in self.campos}) != len(self.campos):
