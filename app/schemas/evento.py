@@ -13,7 +13,12 @@ from pydantic import (
     model_validator,
 )
 
-from app.constants.espacos import DESCRICAO_ESPACOS, ESPACO_ID_MAXIMO, ESPACO_ID_MINIMO
+from app.constants.espacos import (
+    DESCRICAO_ESPACOS,
+    ESPACOS,
+    ESPACO_ID_MAXIMO,
+    ESPACO_ID_MINIMO,
+)
 from app.models.evento import (
     PERIODICIDADES_RECORRENTES,
     ClassificacaoIndicativaEnum,
@@ -22,6 +27,7 @@ from app.models.evento import (
     SegmentoEnum,
 )
 from app.services.horario_service import horario_local
+
 
 StatusEvento = Literal[
     'pendente',
@@ -48,12 +54,27 @@ class EventoBase(BaseModel):
 
     segmento: SegmentoEnum | None = None
     pauta: PautaEnum | None = None
-    segmentos: list[SegmentoEnum] | None = Field(default=None, max_length=len(SegmentoEnum))
-    pautas: list[PautaEnum] | None = Field(default=None, max_length=len(PautaEnum))
-    periodicidade: PeriodicidadeEnum | None = None
-    data_fim_recorrencia: date | None = Field(
-        default=None, description='Último dia permitido para a recorrência semanal ou mensal, inclusive.'
+
+    segmentos: list[SegmentoEnum] | None = Field(
+        default=None,
+        max_length=len(SegmentoEnum),
     )
+
+    pautas: list[PautaEnum] | None = Field(
+        default=None,
+        max_length=len(PautaEnum),
+    )
+
+    periodicidade: PeriodicidadeEnum | None = None
+
+    data_fim_recorrencia: date | None = Field(
+        default=None,
+        description=(
+            'Último dia permitido para a recorrência '
+            'semanal ou mensal, inclusive.'
+        ),
+    )
+
     classificacao_indicativa: ClassificacaoIndicativaEnum | None = None
 
     publico_estimado: int | None = None
@@ -114,6 +135,14 @@ class EventoWrite(EventoBase):
         gt=0,
     )
 
+    @field_validator('espaco_id')
+    @classmethod
+    def validar_espaco(cls, valor: int) -> int:
+        if valor not in ESPACOS:
+            raise ValueError('Espaço inválido.')
+
+        return valor
+
     @field_validator('data_inicio', 'data_fim')
     @classmethod
     def normalizar_horario(
@@ -126,13 +155,25 @@ class EventoWrite(EventoBase):
     @model_validator(mode='after')
     def validar_periodo(self) -> Self:
         if self.data_fim <= self.data_inicio:
-            raise ValueError('A data de fim deve ser posterior à data de início.')
+            raise ValueError(
+                'A data de fim deve ser posterior à data de início.'
+            )
 
         if self.periodicidade in PERIODICIDADES_RECORRENTES:
-            if self.data_fim_recorrencia is not None and self.data_fim_recorrencia < self.data_inicio.date():
-                raise ValueError('A data de fim da recorrência deve ser igual ou posterior à data de início.')
+            if (
+                self.data_fim_recorrencia is not None
+                and self.data_fim_recorrencia < self.data_inicio.date()
+            ):
+                raise ValueError(
+                    'A data de fim da recorrência deve ser '
+                    'igual ou posterior à data de início.'
+                )
+
         elif self.data_fim_recorrencia is not None:
-            raise ValueError('A data de fim da recorrência se aplica a eventos semanais ou mensais.')
+            raise ValueError(
+                'A data de fim da recorrência se aplica '
+                'a eventos semanais ou mensais.'
+            )
 
         return self
 
@@ -146,9 +187,16 @@ class EventoCreate(EventoWrite):
 
     @model_validator(mode='after')
     def validar_fim_recorrencia(self) -> Self:
-        recorrente = self.periodicidade in PERIODICIDADES_RECORRENTES
+        recorrente = (
+            self.periodicidade in PERIODICIDADES_RECORRENTES
+        )
+
         if recorrente and self.data_fim_recorrencia is None:
-            raise ValueError('Informe a data de fim da recorrência semanal ou mensal.')
+            raise ValueError(
+                'Informe a data de fim da recorrência '
+                'semanal ou mensal.'
+            )
+
         return self
 
 
@@ -171,17 +219,31 @@ class EventoResponse(EventoBase):
 
     id: int
     status: StatusEvento = 'pendente'
-    origem: Literal['solicitacao_publica', 'administrativo'] | None = None
+    origem: Literal[
+        'solicitacao_publica',
+        'administrativo',
+    ] | None = None
 
     # Adapta reservas antigas para clientes que esperam listas e identificação da origem.
     @model_validator(mode='after')
     def preencher_legado(self) -> Self:
         if self.segmentos is None:
-            self.segmentos = [self.segmento] if self.segmento else []
+            self.segmentos = (
+                [self.segmento]
+                if self.segmento
+                else []
+            )
+
         if self.pautas is None:
-            self.pautas = [self.pauta] if self.pauta else []
+            self.pautas = (
+                [self.pauta]
+                if self.pauta
+                else []
+            )
+
         if self.origem is None and self.aceitou_termos:
             self.origem = 'solicitacao_publica'
+
         return self
 
 
@@ -212,7 +274,10 @@ class EventoPublicoResponse(BaseModel):
     @computed_field
     @property
     def ocorrencia_id(self) -> str:
-        return f'{self.id}:{self.data_inicio.date().isoformat()}'
+        return (
+            f'{self.id}:'
+            f'{self.data_inicio.date().isoformat()}'
+        )
 
 
 class EventosPublicosResponse(BaseModel):
@@ -234,14 +299,14 @@ class EventoFilter(BaseModel):
         le=ESPACO_ID_MAXIMO,
     )
 
-    classificacao_indicativa: ClassificacaoIndicativaEnum | None = None
+    classificacao_indicativa: (
+        ClassificacaoIndicativaEnum | None
+    ) = None
 
     responsavel: str | None = None
-
     entidade: str | None = None
 
     segmento: SegmentoEnum | None = None
-
     pauta: PautaEnum | None = None
 
     offset: int = Field(
@@ -268,3 +333,14 @@ class EventoFilter(BaseModel):
         'asc',
         'desc',
     ] = 'asc'
+
+    @field_validator('espaco_id')
+    @classmethod
+    def validar_espaco(
+        cls,
+        valor: int | None,
+    ) -> int | None:
+        if valor is not None and valor not in ESPACOS:
+            raise ValueError('Espaço inválido.')
+
+        return valor

@@ -39,7 +39,7 @@ def test_publicar_editar_pausar_e_reativar_exposicao(client, admin_headers):
     assert edicao.json()['pausada'] is True
     painel = client.get('/exposicoes/administracao', headers=admin_headers)
     assert painel.status_code == HTTPStatus.OK
-    assert [sala['id'] for sala in painel.json()['salas']] == [1, 2, 3, 4]
+    assert [sala['id'] for sala in painel.json()['salas']] == [1, 2, 4]
     assert painel.json()['exposicoes'][0] == edicao.json()
 
     reativada = client.put(f'{rota}/status', json={'pausada': False}, headers=admin_headers)

@@ -141,15 +141,20 @@ O frontend pode consultar novamente a disponibilidade antes de enviar o pedido. 
 
 O fluxo de eventos reúne a proposta, a reserva e a decisão da equipe. Esse vínculo permite planejar o uso de cada espaço e divulgar apenas atividades confirmadas.
 
-| ID | Espaço | ID | Espaço |
-| --- | --- | --- | --- |
-| 1 | Auditório | 6 | Sala 1 |
-| 2 | Quintal | 7 | Sala 2 |
-| 3 | Salas Expositivas (legado) | 8 | Corredor |
-| 4 | Varanda | 9 | Lateral |
-| 5 | Evento noturno | | |
+| ID | Espaço | Capacidade cadastrada |
+| --- | --- | --- |
+| 1 | Auditório | 30 |
+| 2 | Quintal | 1.000 |
+| 3 | Salas Expositivas (legado) | — |
+| 4 | Varanda | 40 |
+| 5 | Evento noturno | — |
+| 6 | Sala 1 | — |
+| 7 | Sala 2 | — |
+| 9 | Lateral | 100 |
 
-Os IDs são compartilhados com o frontend e persistidos nas reservas. Uma reserva no espaço legado 3 também ocupa Sala 1 e Sala 2, de IDs 6 e 7. As duas salas têm agendas independentes entre si. Corredor e Lateral também têm agendas próprias.
+Os IDs são compartilhados com o frontend e persistidos nas reservas. Uma reserva no espaço legado 3 também ocupa Sala 1 e Sala 2, de IDs 6 e 7. As duas salas têm agendas independentes entre si.
+
+Em solicitações públicas, a API usa a capacidade cadastrada do espaço como público estimado. Quando o espaço não tem capacidade cadastrada, o campo fica vazio. Eventos cadastrados pela equipe usam o valor informado.
 
 | Rota | Acesso | Uso |
 | --- | --- | --- |
@@ -202,7 +207,7 @@ A vitrine ajuda o visitante a decidir o que conhecer. O editor permite à equipe
 | `GET /visitas/formulario` | Público | Obtém a lista publicada de perguntas na ordem de exibição. |
 | `PUT /visitas/formulario` | Administrador | Substitui a configuração publicada e retorna a versão salva. |
 
-O editor usa os IDs `1 = Sala expositiva 1`, `2 = Sala expositiva 2`, `3 = Corredor` e `4 = Varanda`. Cada sala tem uma exposição. Envie `nome` e, opcionalmente, `descricao`, `classificacao` e `pausada`. O primeiro PUT publica por padrão. Se `pausada` for omitido em uma edição, conserva-se o status atual. Sala desconhecida ou mudança de status em sala vazia retorna `404`.
+O editor usa os IDs `1 = Sala expositiva 1`, `2 = Sala expositiva 2` e `4 = Varanda`. Cada sala tem uma exposição. Envie `nome` e, opcionalmente, `descricao`, `classificacao` e `pausada`. O primeiro PUT publica por padrão. Se `pausada` for omitido em uma edição, conserva-se o status atual. Sala desconhecida ou mudança de status em sala vazia retorna `404`.
 
 A configuração usa `{"campos":[...]}`. Cada pergunta tem `id` único e `titulo`, com `dica`, `opcoes` e flags `opcional`, `complementar`, `multipla`, `outro` e `email` opcionais. Com opções, renderize seleção simples ou múltipla de acordo com as flags. Sem opções, renderize texto. Antes do primeiro salvamento, a API entrega as perguntas padrão. `{"campos":[]}` publica uma configuração vazia. Na integração, mapeie as respostas para `VisitaCreate` e preserve na tela os dados exigidos pelo POST. O frontend atual envia respostas sem campo próprio para `observacoes`, respeitando o limite de mil caracteres.
 
