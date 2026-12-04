@@ -65,7 +65,13 @@ def _periodo(inicio: datetime, fim: datetime) -> tuple[tuple[str, str], ...]:
     return (('Data', f'{inicio:%d/%m/%Y}'), ('Horário (Fortaleza)', horario))
 
 
-def agendar_evento(tarefas: BackgroundTasks, evento: Evento, acao: Acao | None = None) -> None:
+def agendar_evento(
+    tarefas: BackgroundTasks,
+    evento: Evento,
+    acao: Acao | None = None,
+    *,
+    motivo_recusa: str | None = None,
+) -> None:
     acao = acao or ACOES_STATUS.get(evento.status)
     if not acao:
         return
@@ -78,6 +84,8 @@ def agendar_evento(tarefas: BackgroundTasks, evento: Evento, acao: Acao | None =
         *_periodo(evento.data_inicio, evento.data_fim),
         ('Status', 'Cancelado' if acao == 'cancelamento' else STATUS[evento.status]),
     ]
+    if acao == 'recusa' and motivo_recusa:
+        dados.append(('Motivo da recusa', motivo_recusa))
     if evento.data_fim_recorrencia:
         dados.append(('Última data da recorrência', evento.data_fim_recorrencia.strftime('%d/%m/%Y')))
     tarefas.add_task(enviar_email, Notificacao(
@@ -129,7 +137,7 @@ def _mensagem(aviso: Notificacao, remetente: str) -> EmailMessage:
     linhas_html = ''.join(
         f'<tr><th scope="row" style="padding:9px 12px;text-align:left;border-bottom:1px solid #e8e2c9">'
         f'{escape(chave)}</th><td style="padding:9px 12px;border-bottom:1px solid #e8e2c9">'
-        f'{escape(valor)}</td></tr>' for chave, valor in aviso.dados
+        f'{escape(valor).replace("\n", "<br>")}</td></tr>' for chave, valor in aviso.dados
     )
     html = f'''<!doctype html>
 <html lang="pt-BR">

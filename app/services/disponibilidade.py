@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.constants.espacos import ESPACO_AREA_EXTERNA_ID, espacos_conflitantes
+from app.constants.espacos import ESPACO_AREA_EXTERNA_ID, capacidade_espaco, espacos_conflitantes
 from app.constants.horarios import (
     DURACAO_MAXIMA_HORAS,
     DURACAO_MINIMA_HORAS,
@@ -149,6 +149,7 @@ def consultar_espaco(db: Session, data: date, espaco_id: int) -> Disponibilidade
     return DisponibilidadeEspacoResponse(
         data=data,
         espaco_id=espaco_id,
+        capacidade=capacidade_espaco(espaco_id),
         duracao_minima_horas=DURACAO_MINIMA_HORAS,
         duracao_maxima_horas=DURACAO_MAXIMA_HORAS,
         bloqueios=bloqueios,

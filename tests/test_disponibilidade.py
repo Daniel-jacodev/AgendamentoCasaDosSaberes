@@ -43,6 +43,7 @@ def test_disponibilidade_por_espaco_e_data(client, session):
     assert response.json() == {
         'data': '2026-11-20',
         'espaco_id': 1,
+        'capacidade': 30,
         'duracao_minima_horas': 2,
         'duracao_maxima_horas': 3,
         'bloqueios': [
@@ -55,6 +56,7 @@ def test_disponibilidade_por_espaco_e_data(client, session):
         ],
     }
     externa = client.get('/disponibilidade', params={'data': '2026-11-20', 'espaco_id': 5})
+    assert externa.json()['capacidade'] == 50
     assert externa.json()['horarios_reservaveis'] == [
         {'data_inicio': '2026-11-20T18:00:00', 'data_fim': '2026-11-20T21:00:00'},
     ]

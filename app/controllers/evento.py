@@ -223,6 +223,7 @@ def update_evento_status(
         evento_id,
         dados.status,
         tarefas,
+        motivo_recusa=dados.motivo_recusa,
     )
 
     if evento is None:

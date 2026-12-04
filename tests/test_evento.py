@@ -1096,6 +1096,7 @@ def test_classificacoes_multiplas_e_origem_sobrevivem_a_decisao_e_edicao_legada(
     evento = resposta.json()
 
     assert evento['origem'] == 'solicitacao_publica'
+    assert evento['publico_estimado'] == 50
     assert evento['segmentos'] == [
         'Música',
         'Teatro',

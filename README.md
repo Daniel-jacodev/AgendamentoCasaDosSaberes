@@ -154,7 +154,7 @@ O fluxo de eventos reúne a proposta, a reserva e a decisão da equipe. Esse ví
 
 Os IDs são compartilhados com o frontend e persistidos nas reservas. Uma reserva no espaço legado 3 também ocupa Sala 1 e Sala 2, de IDs 6 e 7. As duas salas têm agendas independentes entre si.
 
-Em solicitações públicas, a API usa a capacidade cadastrada do espaço como público estimado. Quando o espaço não tem capacidade cadastrada, o campo fica vazio. Eventos cadastrados pela equipe usam o valor informado.
+Em solicitações públicas, a API usa a capacidade cadastrada do espaço como público estimado. Quando o espaço não tem capacidade cadastrada, o público estimado é de 50 pessoas. Eventos cadastrados pela equipe usam o valor informado.
 
 | Rota | Acesso | Uso |
 | --- | --- | --- |
@@ -163,8 +163,8 @@ Em solicitações públicas, a API usa a capacidade cadastrada do espaço como p
 | `GET /eventos/pendentes` | Bearer | Carrega a fila de análise por data e ID. |
 | `GET /eventos/ordenados` | Bearer | Carrega todos os registros por data de início, com desempate por ID. |
 | `POST /eventos/` | Público ou Bearer | Recebe uma proposta pública pendente ou cadastra um evento aceito com sessão. |
-| `PUT /eventos/{id}` | Bearer | Atualiza dados e status com o contrato `EventoUpdate`. |
-| `PATCH /eventos/{id}/status` | Bearer | Registra a decisão com `{"status":"aceito"}`, `negado` ou `cancelado`. |
+| `PUT /eventos/{id}` | Bearer | Atualiza dados e status com o contrato `EventoUpdate`. Uma alteração para `negado` exige `motivo_recusa`. |
+| `PATCH /eventos/{id}/status` | Bearer | Registra a decisão com `{"status":"aceito"}`, `negado` ou `cancelado`. Para negar, informe `motivo_recusa` (até 1.000 caracteres), que será incluído no e-mail. |
 | `GET /eventos/{id}/proposta` | Administrador | Baixa o PDF privado para análise. |
 | `DELETE /eventos/{id}` | Bearer | Exclui o registro e retorna `204`. Use o status `cancelado` para preservar o histórico. |
 

@@ -507,6 +507,7 @@ def update(
         return None
 
     status_anterior = evento.status
+    _validar_motivo_recusa(status_anterior, dados.status, dados.motivo_recusa)
 
     _atualizar_recorrencia(
         dados,
@@ -638,6 +639,7 @@ def update(
             tarefas,
             evento,
             acao or 'alteracao',
+            motivo_recusa=dados.motivo_recusa,
         )
 
     return evento
@@ -736,6 +738,11 @@ def _validar_arquivo_existente(
         )
 
 
+def _validar_motivo_recusa(status_anterior: str, novo_status: str, motivo_recusa: str | None) -> None:
+    if novo_status == 'negado' and status_anterior != 'negado' and not motivo_recusa:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, 'Informe o motivo da recusa.')
+
+
 def update_status(
     db: Session,
     evento_id: int,
@@ -745,6 +752,8 @@ def update_status(
         'cancelado',
     ],
     tarefas: BackgroundTasks,
+    *,
+    motivo_recusa: str | None = None,
 ) -> Evento | None:
     bloquear_agenda(
         db,
@@ -762,6 +771,8 @@ def update_status(
     # Uma decisão repetida retorna o estado salvo sem disparar outro e-mail.
     if evento.status == novo_status:
         return evento
+
+    _validar_motivo_recusa(evento.status, novo_status, motivo_recusa)
 
     if novo_status in STATUS_EVENTO_ATIVO:
         _validar_disponibilidade(
@@ -782,6 +793,7 @@ def update_status(
     agendar_evento(
         tarefas,
         evento,
+        motivo_recusa=motivo_recusa,
     )
 
     return evento

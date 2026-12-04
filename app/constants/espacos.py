@@ -20,14 +20,12 @@ ESPACOS = {
     ESPACO_LATERAL_ID: 'Lateral',
 }
 
+CAPACIDADE_PADRAO = 50
+
 CAPACIDADE_ESPACOS = {
     1: 30,  # Auditório
     2: 1000,  # Quintal
-    ESPACO_SALAS_LEGADO_ID: None,
     4: 40,  # Varanda
-    ESPACO_AREA_EXTERNA_ID: None,
-    ESPACO_SALA_1_ID: None,
-    ESPACO_SALA_2_ID: None,
     ESPACO_LATERAL_ID: 100,
 }
 
@@ -44,8 +42,8 @@ def espaco_existe(espaco_id: int) -> bool:
     return espaco_id in ESPACOS
 
 
-def capacidade_espaco(espaco_id: int) -> int | None:
-    return CAPACIDADE_ESPACOS.get(espaco_id)
+def capacidade_espaco(espaco_id: int) -> int:
+    return CAPACIDADE_ESPACOS.get(espaco_id, CAPACIDADE_PADRAO)
 
 
 def espacos_conflitantes(espaco_id: int) -> tuple[int, ...]:

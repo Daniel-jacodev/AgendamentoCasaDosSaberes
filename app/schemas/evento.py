@@ -1,13 +1,14 @@
 """Valida propostas e define projeções distintas para a programação pública e a gestão de eventos."""
 
 from datetime import date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     EmailStr,
     Field,
+    StringConstraints,
     computed_field,
     field_validator,
     model_validator,
@@ -200,8 +201,12 @@ class EventoCreate(EventoWrite):
         return self
 
 
+MotivoRecusa = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
 class EventoUpdate(EventoWrite):
     status: StatusEvento = 'pendente'
+    motivo_recusa: MotivoRecusa | None = Field(default=None, exclude=True)
 
 
 class EventoStatusUpdate(BaseModel):
@@ -210,6 +215,7 @@ class EventoStatusUpdate(BaseModel):
         'negado',
         'cancelado',
     ]
+    motivo_recusa: MotivoRecusa | None = None
 
 
 class EventoResponse(EventoBase):

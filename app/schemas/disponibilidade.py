@@ -18,5 +18,6 @@ class DisponibilidadeVisitaResponse(BaseModel):
 
 class DisponibilidadeEspacoResponse(DisponibilidadeVisitaResponse):
     espaco_id: int
+    capacidade: int
     duracao_minima_horas: int
     duracao_maxima_horas: int

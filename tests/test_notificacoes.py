@@ -59,6 +59,42 @@ def test_notifica_aprovacao_edicao_e_cancelamento_de_evento(client, authenticate
     assert 'Oficina atualizada' in caixa[1].get_body(preferencelist=('plain',)).get_content()
 
 
+@pytest.mark.parametrize('metodo', ['PATCH', 'PUT'])
+def test_recusa_de_evento_exige_motivo_e_notifica_solicitante(client, authenticated_headers, caixa, metodo):
+    dados = {
+        'titulo': 'Oficina cultural', 'descricao': 'Atividade aberta à comunidade.', 'espaco_id': 9,
+        'email': 'responsavel@example.com', 'responsavel': 'Equipe cultural',
+        'data_inicio': '2026-12-01T14:00:00', 'data_fim': '2026-12-01T16:00:00',
+    }
+    criado = client.post('/eventos/', json=dados)
+    assert criado.status_code == HTTPStatus.CREATED
+    rota = f'/eventos/{criado.json()["id"]}'
+    payload = {'status': 'negado'}
+    if metodo == 'PATCH':
+        rota += '/status'
+    else:
+        payload.update(dados)
+
+    for invalido in [{}, {'motivo_recusa': '   '}, {'motivo_recusa': 'x' * 1001}]:
+        resposta = client.request(metodo, rota, json=payload | invalido, headers=authenticated_headers)
+        assert resposta.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert caixa == []
+
+    motivo = 'A proposta <não se enquadra> na programação.\nA equipe pode receber uma nova versão.'
+    for _ in range(2):
+        resposta = client.request(metodo, rota, json=payload | {'motivo_recusa': f'  {motivo}  '}, headers=authenticated_headers)
+        assert resposta.status_code == HTTPStatus.OK
+        assert resposta.json()['status'] == 'negado'
+
+    (mensagem,) = caixa
+    assert _assunto(mensagem) == 'Solicitação não aprovada'
+    assert mensagem['To'] == dados['email']
+    assert f'Motivo da recusa: {motivo}' in mensagem.get_body(preferencelist=('plain',)).get_content()
+    html = mensagem.get_body(preferencelist=('html',)).get_content()
+    assert 'Motivo da recusa' in html
+    assert '&lt;não se enquadra&gt; na programação.<br>A equipe' in html
+
+
 def test_notifica_evento_criado_aprovado_e_exclusao_de_agendamento_ativo(client, authenticated_headers, caixa):
     criado = client.post('/eventos/', headers=authenticated_headers, json={
         'titulo': 'Oficina cultural', 'descricao': 'Atividade aberta à comunidade.', 'espaco_id': 9,
